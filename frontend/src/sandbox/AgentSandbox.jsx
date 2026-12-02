@@ -43,6 +43,21 @@ if (isAgentSandbox && auditPath) {
   });
   // Một NV rảnh nhiều ca trong ngày (SM chốt 1 ca) để thử hiển thị/chốt.
   if (fixture.schedule[NEXT_WEEK]?.[fixture.employees[0].id]) fixture.schedule[NEXT_WEEK][fixture.employees[0].id].T3 = { shift: '6-14', options: ['6-14', '14-22'], confirmed: false, registered: true };
+  // Mô phỏng 1 cửa hàng cụ thể (?store=VN0470): quy mô/định biên GIẢ ĐỊNH để AI dùng thử theo từng cửa hàng.
+  const STORE_PROFILES = {
+    VN0470: { name: 'GS25 VN0470', staff: 8, weekday: { '6-14': 2, '14-22': 2, '22-6': 1 }, weekend: { '6-14': 2, '14-22': 2, '22-6': 1 } },
+    VN0497: { name: 'GS25 VN0497', staff: 12, shared: 'VN0497,VN0500', weekday: { '6-14': 2, '14-22': 2, '22-6': 1 }, weekend: { '6-14': 3, '14-22': 3, '22-6': 1 } },
+    VN0500: { name: 'GS25 VN0500', staff: 15, shared: 'VN0497,VN0500', weekday: { '6-14': 3, '14-22': 3, '22-6': 1 }, weekend: { '6-14': 4, '14-22': 4, '22-6': 1 } },
+  };
+  const storeId = new URLSearchParams(location.search).get('store');
+  const profile = STORE_PROFILES[storeId];
+  if (profile) {
+    fixture.employees = fixture.employees.slice(0, profile.staff).map((emp, i) => ({ ...emp, dept: profile.shared && i === profile.staff - 1 ? profile.shared : storeId }));
+    const ids = new Set(fixture.employees.map(e => e.id));
+    for (const week of Object.keys(fixture.schedule)) fixture.schedule[week] = Object.fromEntries(Object.entries(fixture.schedule[week]).filter(([id]) => ids.has(id)));
+    fixture.stores = [{ id: storeId, name: profile.name, staffing: { weekday: profile.weekday, weekend: profile.weekend } }];
+    fixture.user = { ...fixture.user, dept: fixture.user.role === 'admin' ? storeId : fixture.user.dept === 'TEST01' ? storeId : fixture.user.dept };
+  }
   // Trường hợp xấu nhất cho header: tên dài tối đa (40 ký tự) + tên đơn vị + logo.
   fixture.workspaceBranding = {
     appName: 'Cửa hàng GS25 Nguyễn Thị Minh Khai Q.1 ab'.slice(0, 40), organizationName: 'Công ty TNHH Thương mại Dịch vụ Mẫu',

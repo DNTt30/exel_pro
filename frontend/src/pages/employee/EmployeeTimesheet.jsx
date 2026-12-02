@@ -81,7 +81,7 @@ export default function EmployeeTimesheet() {
   };
 
   return (
-    <div className="flex flex-col min-h-full w-full max-w-full bg-slate-50 relative print:bg-white print:block">
+    <div className="flex flex-col shrink-0 md:shrink min-h-full w-full max-w-full bg-slate-50 relative print:bg-white print:block">
       {/* Modal Phiếu Chấm Công Cá Nhân */}
       <PersonalTimesheetModal
         isOpen={showPersonalSlip}
@@ -94,7 +94,7 @@ export default function EmployeeTimesheet() {
       />
       
       {/* Top Toolbar (Ghim cố định khi cuộn) */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md shadow-xs print:hidden">
+      <div className="md:sticky md:top-0 md:z-30 bg-white/95 md:backdrop-blur-md shadow-xs print:hidden">
         <div className="border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           
           {/* Left: Search & Filters */}

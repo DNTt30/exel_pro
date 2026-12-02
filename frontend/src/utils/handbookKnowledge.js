@@ -2,13 +2,18 @@ import { z } from 'zod';
 import { recipeSpecSchema } from './recipeCatalog';
 
 
+// 4 loại dễ hiểu, kèm ví dụ (02/12/2026): người dùng không phân biệt được "Quy định chung" với
+// "Quy định nhân sự" nên gộp thành "Nội quy nhân viên". Giá trị 'general' cũ vẫn hợp lệ, hiển thị chung nhóm 'labor'.
 export const HANDBOOK_CATEGORIES = [
-  { value: 'recipe', label: 'Công thức pha chế / chế biến' },
-  { value: 'quality', label: 'Chất lượng & hạn dùng' },
-  { value: 'ops', label: 'Quy trình vận hành' },
-  { value: 'labor', label: 'Quy định nhân sự' },
-  { value: 'general', label: 'Quy định chung' },
+  { value: 'ops', label: 'Cách làm việc tại quầy', hint: 'Mở ca, đóng ca, nhận hàng, kiểm két…' },
+  { value: 'recipe', label: 'Công thức món', hint: 'Pha cà phê, trà, làm bánh, chế biến…' },
+  { value: 'quality', label: 'Vệ sinh & hạn dùng', hint: 'Dán nhãn hạn, vệ sinh máy, bảo quản…' },
+  { value: 'labor', label: 'Nội quy nhân viên', hint: 'Giờ giấc, đồng phục, nghỉ phép, thưởng phạt…' },
 ];
+const CATEGORY_GROUP = { general: 'labor' };
+/** Nhóm hiển thị của một loại (tài liệu cũ 'general' → 'labor'). */
+export const handbookCategoryGroup = category => CATEGORY_GROUP[category] || category;
+export const handbookCategoryLabel = category => HANDBOOK_CATEGORIES.find(c => c.value === handbookCategoryGroup(category))?.label || '';
 export const handbookDraftSchema = z.object({
   title: z.string().trim().min(2, 'Tên tài liệu cần ít nhất 2 ký tự.').max(160),
   content: z.string().trim().min(5, 'Hãy nhập nội dung đầy đủ.').max(4000, 'Tối đa 4.000 ký tự; hãy tách thành từng quy trình.'),

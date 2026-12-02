@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { handbookApi } from '../../services/api';
 import { useStore } from '../../store/useStore';
 import { appRoleOf, getUserDepts, isBuiltinStoreManager, isOpsManager } from '../../lib/authSession';
-import { HANDBOOK_CATEGORIES, handbookDraftSchema, handbookScopeLabel, handbookReaderEntries } from '../../utils/handbookKnowledge';
+import { HANDBOOK_CATEGORIES, handbookCategoryGroup, handbookDraftSchema, handbookScopeLabel, handbookReaderEntries } from '../../utils/handbookKnowledge';
 import { stripVi } from '../../utils/textSearch';
 import Modal from '../modals/Modal';
 import Button from '../ui/Button';
@@ -13,7 +13,7 @@ import RecipeSpecFields from './RecipeSpecFields';
 import { legacyRecipeSpec, recipeSpecText, withoutLegacyMixingLine } from '../../utils/recipeCatalog';
 
 const input = 'mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-base text-slate-900';
-const emptyDraft = { title: '', category: 'recipe', content: '', source_doc: '', store_id: null, images: [], aliases: [] };
+const emptyDraft = { title: '', category: 'ops', content: '', source_doc: '', store_id: null, images: [], aliases: [] };
 
 function Attachment({ path }) {
   const [url, setUrl] = useState('');
@@ -57,7 +57,7 @@ function Library({ user, manage, recipesOnly, initialCategory }) {
   const [tab, setTab] = useState('published');
   const [search, setSearch] = useState('');
   const [scope, setScope] = useState('all');
-  const [category, setCategory] = useState(recipesOnly ? 'recipe' : HANDBOOK_CATEGORIES.some(item => item.value === initialCategory) ? initialCategory : 'all');
+  const [category, setCategory] = useState(recipesOnly ? 'recipe' : HANDBOOK_CATEGORIES.some(item => item.value === handbookCategoryGroup(initialCategory)) ? handbookCategoryGroup(initialCategory) : 'all');
   const [editor, setEditor] = useState(null);
   const [draft, setDraft] = useState(emptyDraft);
   const [preview, setPreview] = useState(false);
@@ -79,7 +79,7 @@ function Library({ user, manage, recipesOnly, initialCategory }) {
   useEffect(() => { refresh(); }, []); // Scope changes remount Library.
   function edit(entry = null, value = null) {
     setEditor({ existing: entry });
-    const next = value || (entry ? { ...entry, images: entry.images || [] } : { ...emptyDraft, store_id: !admin && depts.length === 1 ? depts[0] : null });
+    const next = value || (entry ? { ...entry, images: entry.images || [] } : { ...emptyDraft, category: recipesOnly ? 'recipe' : emptyDraft.category, store_id: !admin && depts.length === 1 ? depts[0] : null });
     const legacy = !next.recipe_spec && next.category === 'recipe' ? legacyRecipeSpec(next) : null;
     setDraft(legacy ? {...next,recipe_spec:legacy,content:withoutLegacyMixingLine(next.content)} : next);
     setPreview(false); setConfirmed(false); setDialogError('');
@@ -136,7 +136,7 @@ function Library({ user, manage, recipesOnly, initialCategory }) {
   const items = tab === 'published' ? published : tab === 'archived' ? entries.filter(e => !e.is_active && e.published_at) : changes.filter(c => tab === 'pending' ? c.status === 'pending' : c.status !== 'pending');
   const filtered = items.filter(item => {
     const doc = item.payload || item;
-    return (category === 'all' || doc.category === category) && (scope === 'all' || (scope === 'global' ? !doc.store_id : !doc.store_id || doc.store_id === scope))
+    return (category === 'all' || handbookCategoryGroup(doc.category) === category) && (scope === 'all' || (scope === 'global' ? !doc.store_id : !doc.store_id || doc.store_id === scope))
       && stripVi(`${doc.title} ${doc.content} ${(doc.aliases || []).join(' ')}`).includes(stripVi(search));
   });
   const approvable = filtered.filter(item => item.status === 'pending' && item.operation === 'upsert');
@@ -191,8 +191,12 @@ function Library({ user, manage, recipesOnly, initialCategory }) {
       {dialogError && <p role="alert" className="mb-3 text-sm text-red-700">{dialogError}</p>}
       {!preview ? <form onSubmit={showPreview} className="space-y-4">
         <label className="block text-sm">Tên tài liệu<input required maxLength={160} value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} className={input} /></label>
-        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Loại tài liệu<select className={input} value={draft.category} onChange={e => setDraft({ ...draft, category: e.target.value, recipe_spec: e.target.value === 'recipe' ? draft.recipe_spec : null })}>{HANDBOOK_CATEGORIES.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}</select></label>
-          <label className="text-sm">Áp dụng cho<select className={input} value={draft.store_id || ''} onChange={e => setDraft({ ...draft, store_id: e.target.value || null })}><option value="">Toàn đơn vị</option>{storeOptions.map(s => <option key={s.id} value={s.id}>{s.id} — {s.name}</option>)}</select></label></div>
+        <fieldset><legend className="text-sm">Tài liệu này thuộc loại nào?</legend>
+          <div className="mt-1 grid gap-2 sm:grid-cols-2" data-testid="handbook-category-picker">{HANDBOOK_CATEGORIES.map(c => { const on = handbookCategoryGroup(draft.category) === c.value; return <button key={c.value} type="button" aria-pressed={on}
+            onClick={() => setDraft({ ...draft, category: on ? draft.category : c.value, recipe_spec: c.value === 'recipe' ? draft.recipe_spec : null })}
+            className={`min-h-14 rounded-lg border-2 px-3 py-2 text-left cursor-pointer ${on ? 'border-blue-600 bg-blue-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+            <span className="block text-sm font-semibold text-slate-900">{on ? '✓ ' : ''}{c.label}</span><span className="block text-xs text-slate-600">{c.hint}</span></button>; })}</div></fieldset>
+        <div className="grid gap-3 sm:grid-cols-2"><label className="text-sm">Áp dụng cho<select className={input} value={draft.store_id || ''} onChange={e => setDraft({ ...draft, store_id: e.target.value || null })}><option value="">Toàn đơn vị</option>{storeOptions.map(s => <option key={s.id} value={s.id}>{s.id} — {s.name}</option>)}</select></label></div>
         <label className="block text-sm">Nội dung / định lượng<textarea required rows={10} maxLength={4000} className={input} value={draft.content} onChange={e => setDraft({ ...draft, content: e.target.value })} placeholder="Ghi rõ size, nguyên liệu, định lượng (ml/g…), các bước và lưu ý. Với quy định, ghi ngày bắt đầu áp dụng." /></label>
         <p className="text-xs text-slate-500">{draft.content.length}/4.000 ký tự. Với công thức có bảng định lượng bên dưới, phần này ghi các bước/lưu ý, tránh nhập lại định lượng khác với bảng.</p>
         {draft.category === 'recipe' && <div className="space-y-3 rounded-lg border p-3">

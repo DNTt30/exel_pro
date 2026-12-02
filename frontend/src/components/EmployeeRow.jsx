@@ -159,6 +159,13 @@ const EmployeeRow = memo(({
                 {isAdmin && !emp.isBorrowedTo && (
                   <Edit2 size={12} className="opacity-0 group-hover/name:opacity-100 text-blue-500 flex-shrink-0" />
                 )}
+                {/* NV làm chung nhiều cửa hàng: SM cần biết người này có thể đang có ca ở cửa hàng khác (02/12/2026) */}
+                {String(emp.dept || '').includes(',') && (
+                  <span className="shrink-0 rounded border border-violet-300 bg-violet-50 px-1 text-[11px] font-semibold text-violet-800"
+                    aria-label={`Làm chung ${String(emp.dept).split(",").length} cửa hàng: ${emp.dept}`} title={`Làm chung các cửa hàng: ${String(emp.dept).split(',').map(s => s.trim()).join(', ')}`}>
+                    {String(emp.dept).split(',').filter(s => s.trim()).length} CH
+                  </span>
+                )}
                 {emp.isBorrowedTo && (
                   <span className="text-xs text-orange-600 font-normal italic ml-1 flex-shrink-0">
                     (Hỗ trợ)

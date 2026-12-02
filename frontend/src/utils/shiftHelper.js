@@ -588,3 +588,6 @@ export function employeeWeekProgress(shifts = {}) {
   return result;
 }
 
+
+/** Nhân viên có thuộc cửa hàng này không (dept có thể là nhiều cửa hàng: "VN0497,VN0500"). */
+export const deptIncludes = (dept, storeId) => String(dept || '').split(',').map(s => s.trim()).includes(storeId);

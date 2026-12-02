@@ -34,6 +34,7 @@ export default function EmployeeFeedback() {
   const isOver91 = isPT && monthTotalHours > 91;
 
   // Form State
+  const [sending, setSending] = useState(false);
   const [reportType, setReportType] = useState('STANDARD'); // 'STANDARD' hoặc 'PT_OVERTIME'
   const [date, setDate] = useState('');
   const [issue, setIssue] = useState('Quên chấm công (In/Out)');
@@ -122,8 +123,9 @@ export default function EmployeeFeedback() {
     setNote(`Em làm Part-time có tổng giờ làm trong chu kỳ lương là ${monthTotalHours}h (vượt định mức 91h). Kính gửi C&B và SM duyệt công cho em.`);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (sending) return;
     if (!date && reportType === 'STANDARD') return toast.error('Vui lòng chọn ngày phát sinh lỗi');
     
     // Kiểm tra Deadline chốt công mùng 10 hàng tháng
@@ -139,7 +141,11 @@ export default function EmployeeFeedback() {
       finalNote = `[VƯỢT 91H PT] Tổng giờ: ${overtimeHours}h | Lý do: ${overtimeReason} | Cửa hàng: ${overtimeStore}. ${note ? `Ghi chú thêm: ${note}` : ''}`;
     }
     
-    addFeedback({
+    // Chỉ báo thành công + xóa form khi máy chủ đã nhận (02/12/2026): trước đây không chờ kết quả
+    // nên lỗi mạng vẫn hiện "thành công" và mất nội dung đã gõ.
+    setSending(true);
+    try {
+    await addFeedback({
       empId: user.id,
       empName: user.name,
       dept: user.dept,
@@ -153,8 +159,12 @@ export default function EmployeeFeedback() {
       isPTOvertime: reportType === 'PT_OVERTIME',
       overtimeHours: reportType === 'PT_OVERTIME' ? parseFloat(overtimeHours) || 0 : undefined
     });
+    } catch {
+      return; // addFeedback đã báo lỗi; giữ nguyên nội dung để gửi lại
+    } finally {
+      setSending(false);
+    }
 
-    // Reset form
     setDate('');
     setNote('');
     setImageUrl('');
@@ -431,12 +441,13 @@ export default function EmployeeFeedback() {
 
             <button 
               type="submit" 
-              className={`w-full py-2.5 rounded-xl font-bold text-xs text-white shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+              disabled={sending}
+              className={`w-full min-h-11 disabled:opacity-60 disabled:cursor-wait py-2.5 rounded-xl font-bold text-xs text-white shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                 reportType === 'PT_OVERTIME' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
               }`}
             >
               <Send size={15} /> 
-              <span>{reportType === 'PT_OVERTIME' ? 'Gửi Yêu Cầu Xác Nhận Vượt 91H' : 'Gửi Báo Cáo Bù Công'}</span>
+              <span>{sending ? 'Đang gửi…' : reportType === 'PT_OVERTIME' ? 'Gửi Yêu Cầu Xác Nhận Vượt 91H' : 'Gửi Báo Cáo Bù Công'}</span>
             </button>
 
           </form>

@@ -1,5 +1,5 @@
 ﻿import { WEEK_DAYS, SCHEDULE_RULES, DECISION_RULES } from '../data/constants';
-import { getShiftHours, normalizeShift, parseShiftTimeRange } from './shiftHelper';
+import { deptIncludes, getShiftHours, normalizeShift, parseShiftTimeRange } from './shiftHelper';
 import { scheduleRegisteredShifts } from './registeredScheduler';
 import { stripVi } from './textSearch';
 import { tryAnswerWithData, isSelfUserQuery } from './copilotIntents';
@@ -274,7 +274,7 @@ export function generateAISchedule(employees, storeId, options = {}) {
  * AI SCHEDULE AUDITOR (V3.5)
  */
 export function auditSchedule(employees, weekSchedule, storeId) {
-  const storeEmployees = employees.filter(e => e.dept === storeId && e.isActive !== false);
+  const storeEmployees = employees.filter(e => deptIncludes(e.dept, storeId) && e.isActive !== false);
   const issues = [];
 
   WEEK_DAYS.forEach(dayKey => {
@@ -425,7 +425,7 @@ function answerCopilot(question, context = {}, chatHistory = []) {
     user = null
   } = context;
 
-  const storeEmps = employees.filter(e => e.dept === storeId);
+  const storeEmps = employees.filter(e => deptIncludes(e.dept, storeId));
 
   // 1. Tra cứu dữ liệu nội bộ (hồ sơ, đổi ca, lương cá nhân).
   const routedAnswer = tryAnswerWithData({ q, qn, employees, weekSchedule, stores, shiftSwaps, feedbacks, storeId, currentWeek, user });

@@ -267,6 +267,7 @@ export default function EmployeeSchedule() {
         isSupport,
         swapInfo,
         isOff,
+        isEmpty: !shift,
         shiftInfo,
         hours,
         rawVal,
@@ -744,7 +745,7 @@ export default function EmployeeSchedule() {
                   }`}
                   title={[
                     card.dayFullName,
-                    card.isOff ? 'OFF' : card.shift,
+                    card.isEmpty ? 'Chưa đăng ký' : card.isOff ? 'OFF' : (card.options?.length > 1 ? card.options.join(', ') : card.shift),
                     card.isSupport ? `Hỗ trợ ${storeLabel(card.covering_store)}` : '',
                     card.swapInfo?.label || ''
                   ].filter(Boolean).join(' · ')}
@@ -752,7 +753,7 @@ export default function EmployeeSchedule() {
                   <div className="text-[10px] font-black text-slate-700">{card.dayKey}</div>
                   <div className="text-[8.5px] font-mono text-slate-400 font-semibold">{card.dateFormatted.slice(0, 5)}</div>
                   <div className="text-[10px] font-bold text-slate-800 truncate mt-0.5">
-                    {card.isOff ? 'OFF' : (card.shift || '—')}
+                    {card.isEmpty ? '—' : card.isOff ? 'OFF' : card.options?.length > 1 ? `${card.options.length} ca` : card.shift}
                   </div>
                   {card.isSupport && (
                     <div className="text-[10px] font-black text-amber-700 truncate">→ {card.covering_store}</div>
@@ -854,7 +855,13 @@ export default function EmployeeSchedule() {
 
                   {/* Card Body: Shift Details */}
                   <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-center">
-                    {card.isOff ? (
+                    {card.isEmpty ? (
+                      // Ngày chưa đăng ký khác ngày đã chọn nghỉ (02/12/2026): trước đây cùng hiện "NGHỈ (OFF)" nên NV tưởng đã đăng ký.
+                      <div className="text-center py-3 rounded-lg border border-dashed border-slate-300">
+                        <div className="font-bold text-slate-600 text-sm">Chưa đăng ký</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{canEdit ? 'Chọn ca rảnh hoặc Nghỉ ở bên dưới' : 'Chưa có ca làm'}</div>
+                      </div>
+                    ) : card.isOff ? (
                       <div className="text-center py-3">
                         <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-1.5">
                           <Coffee size={18} />

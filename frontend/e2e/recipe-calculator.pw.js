@@ -26,6 +26,7 @@ test('chọn công thức đã duyệt, sửa tạm, khôi phục và nhớ món
   await calc.getByLabel('Lượng bột Milo muốn pha (g)').fill('1200');
   await expect(calc.getByTestId('recipe-result')).toContainText('1.600 ml');
   await expect(calc.getByTestId('recipe-result')).toContainText('2.000 ml');
+  await calc.getByText('Xem công thức gốc / điều chỉnh').click();
   await calc.getByRole('button',{name:'Điều chỉnh cho lần pha này'}).click();
   await calc.getByLabel('Lượng 1',{exact:true}).fill('900');
   await expect(calc.getByText(/Đã chỉnh so với công thức gốc/)).toBeVisible();

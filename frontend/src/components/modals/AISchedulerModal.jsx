@@ -7,7 +7,7 @@ import { generateAISchedule } from '../../utils/aiSchedulerEngine';
 import { schedulerDemandByDay, demandBreakdown, demandLabel } from '../../utils/registeredScheduler';
 import { parseSmInstructions } from '../../utils/smInstructionParser';
 import { demandToMatrices } from '../../utils/revenueDemand';
-import { normalizeShift } from '../../utils/shiftHelper';
+import { deptIncludes, normalizeShift } from '../../utils/shiftHelper';
 import { getSchedulesByWeeks, getScheduleDraft, saveScheduleDraft } from '../../services/api';
 import { reviewScheduleDraft, draftSourceMatches, draftSourceVersions } from '../../utils/scheduleDraft';
 import { managedStoreIds, offsetWeek } from '../../utils/employeeSkills';
@@ -44,7 +44,7 @@ export default function AISchedulerModal({ isOpen, onClose, currentWeek, storeId
   const [manualDemand, setManualDemand] = useState(null);
   const [resultOptions, setResultOptions] = useState(null);
   const runRef = useRef(0);
-  const storeEmps = useMemo(() => employees.filter(e => e.dept === selectedStoreId && e.isActive !== false), [employees, selectedStoreId]);
+  const storeEmps = useMemo(() => employees.filter(e => deptIncludes(e.dept, selectedStoreId) && e.isActive !== false), [employees, selectedStoreId]);
   const constraints = useMemo(() => parseSmInstructions(smText, currentWeek, storeEmps), [smText, currentWeek, storeEmps]);
   const demandOptions = useMemo(() => {
     const baseline = structuredClone(manualDemand || buildStaffingByDay(activeStore));

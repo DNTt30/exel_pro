@@ -39,7 +39,7 @@ export default function EmployeeStartGuide({ record, onChange }) {
     {busy && <p role="status">Đang lưu…</p>}{error && <p role="alert" className="text-red-700">{error}</p>}
     <details><summary className="cursor-pointer text-sm font-semibold">Sổ tay cho những ca đầu tiên</summary>
       <p className="my-2 text-xs">Các liên kết mở tài liệu đã duyệt trong Sổ tay hiện có; tài liệu còn thiếu cần quản lý bổ sung và duyệt.</p>
-      <nav aria-label="Nhóm Sổ tay cho nhân viên mới" className="flex flex-wrap gap-2">{[['recipe', 'Pha chế / chế biến'], ['ops', 'Mở ca, đóng ca và vận hành'], ['quality', 'Chất lượng, vệ sinh và hạn dùng'], ['labor', 'Quy định nhân sự']].map(([category, label]) => <Link key={category} className="inline-flex min-h-11 items-center rounded border px-3 text-sm text-blue-700" to={`/employee/handbook?category=${category}`}>{label}</Link>)}</nav>
+      <nav aria-label="Nhóm Sổ tay cho nhân viên mới" className="flex flex-wrap gap-2">{[['ops', 'Cách làm việc tại quầy'], ['recipe', 'Công thức món'], ['quality', 'Vệ sinh & hạn dùng'], ['labor', 'Nội quy nhân viên']].map(([category, label]) => <Link key={category} className="inline-flex min-h-11 items-center rounded border px-3 text-sm text-blue-700" to={`/employee/handbook?category=${category}`}>{label}</Link>)}</nav>
     </details>
   </section>;
 }

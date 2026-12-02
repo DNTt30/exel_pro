@@ -1,5 +1,5 @@
 import { DEFAULT_STAFFING_MATRIX, SCHEDULE_RULES, WEEK_DAYS } from '../data/constants';
-import { getShiftHours, normalizeShift, parseShiftTimeRange } from './shiftHelper';
+import { deptIncludes, getShiftHours, normalizeShift, parseShiftTimeRange } from './shiftHelper';
 import { isEmployeeWeekLocked, isNightReady, managedStoreIds } from './employeeSkills';
 import { isWeekLocked, weekRecordKey } from './scheduleWeek';
 import { scheduleRuleViolations } from './scheduleConflicts';
@@ -41,7 +41,7 @@ export function schedulerDemandByDay(options = {}) {
  * No automatic FT top-up, SM office hours, or recruitment from OFF at another store.
  */
 export function scheduleRegisteredShifts(employees, storeId, options, rules) {
-  const locals = employees.filter(emp => emp.dept === storeId && emp.isActive !== false);
+  const locals = employees.filter(emp => deptIncludes(emp.dept, storeId) && emp.isActive !== false);
   if (!locals.length) throw new Error(`Không tìm thấy nhân viên nào thuộc cửa hàng ${storeId}`);
   if (isWeekLocked(options.scheduleWeeks?.[weekRecordKey(storeId, options.currentWeek)]?.status)) {
     throw new Error('Lịch tuần đã chốt, hãy mở lại để sửa trước khi xếp lại.');
@@ -76,7 +76,7 @@ export function scheduleRegisteredShifts(employees, storeId, options, rules) {
         counts[emp.id]++;
         if ((cell.covering_store || emp.dept) === storeId) fixed.push({ emp, day, code: cell.shift, ranges: absoluteRanges(cell.shift, index), hours: h });
       }
-      if (emp.dept !== storeId || !cell.registered || cell.confirmed || h <= 0) return;
+      if (!deptIncludes(emp.dept, storeId) || !cell.registered || cell.confirmed || h <= 0) return;
       registeredCount++;
       registeredEmployees.add(emp.id);
       if (locked.has(emp.id) || cell.covering_store) return;
@@ -209,7 +209,7 @@ export function scheduleRegisteredShifts(employees, storeId, options, rules) {
   });
   const allowed = new Set(options.user ? managedStoreIds(options.user, options.stores || []) : []);
   const supportSuggestions = allowed.has(storeId) ? shortages.flatMap(gap => {
-    const available = employees.filter(emp => emp.isActive !== false && emp.dept !== storeId && allowed.has(emp.dept) && !locked.has(emp.id)).flatMap(emp => {
+    const available = employees.filter(emp => emp.isActive !== false && !deptIncludes(emp.dept, storeId) && allowed.has(emp.dept) && !locked.has(emp.id)).flatMap(emp => {
       const cell = normalizeShift(source[emp.id]?.[gap.day]);
       if (!cell.registered || cell.confirmed || cell.covering_store || getShiftHours(cell.shift) <= 0) return [];
       if (!covers(absoluteRanges(cell.shift, gap.index), gap)) return [];

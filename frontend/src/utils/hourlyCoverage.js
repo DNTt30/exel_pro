@@ -1,5 +1,5 @@
 import { WEEK_DAYS } from '../data/constants';
-import { normalizeShift, parseShiftTimeRange } from './shiftHelper';
+import { deptIncludes, normalizeShift, parseShiftTimeRange } from './shiftHelper';
 
 // Cảnh báo thiếu người THEO GIỜ (02/12/2026): người dùng cần biết giờ nào còn thiếu người,
 // không phải "thiếu N ca". Mọi ca (kể cả 4h/6h/ca lệch/ca gãy) đều được tính theo giờ nó phủ;
@@ -10,7 +10,7 @@ const rangesOf = code => String(code || '').split('/')
   .map(part => parseShiftTimeRange(ALIAS[part.trim().toUpperCase()] || part.trim()))
   .filter(Boolean);
 
-export const deptIncludes = (dept, storeId) => String(dept || '').split(',').map(s => s.trim()).includes(storeId);
+export { deptIncludes };
 
 /** Nhãn giờ: 30 → "6h", 22 → "22h". */
 export const hourLabel = h => `${((h % 24) + 24) % 24}h`;

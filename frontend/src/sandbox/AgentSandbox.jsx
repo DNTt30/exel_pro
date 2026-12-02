@@ -31,6 +31,17 @@ if (isAgentSandbox && auditPath) {
   fixture.updateShift = async (week, empId, day, value) => useStore.setState(st => ({
     schedule: { ...st.schedule, [week]: { ...st.schedule[week], [empId]: { ...st.schedule[week]?.[empId], [day]: value } } },
   }));
+  fixture.addFeedback = async fb => {
+    const created = { ...fb, id: `fb-${Date.now()}`, reason: fb.issue, status: 'pending', name: fb.empName };
+    useStore.setState(st => ({ feedbacks: [created, ...(st.feedbacks || [])] }));
+    return created;
+  };
+  fixture.saveShelf = async shelf => {
+    const saved = { ...shelf, id: shelf.id || `sb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` };
+    useStore.setState(st => ({ shelves: st.shelves.some(x => x.id === saved.id) ? st.shelves.map(x => (x.id === saved.id ? saved : x)) : [...st.shelves, saved] }));
+    return saved;
+  };
+  fixture.updateStore = async (id, updates) => useStore.setState(st => ({ stores: st.stores.map(x => (x.id === id ? { ...x, ...updates } : x)) }));
   // Cửa hàng thật thường 12–20 người: thêm 10 nhân viên mẫu để thử cuộn/bảng dài như thực tế.
   const extraNames = ['Giang', 'Hà', 'Khánh', 'Linh', 'Minh', 'Nam', 'Oanh', 'Phúc', 'Quân', 'Trang'];
   const rota = ['6-14', '14-22', '22-6', 'off', '6-14', '14-22', 'off'];
@@ -58,6 +69,8 @@ if (isAgentSandbox && auditPath) {
     fixture.stores = [{ id: storeId, name: profile.name, staffing: { weekday: profile.weekday, weekend: profile.weekend } }];
     fixture.user = { ...fixture.user, dept: fixture.user.role === 'admin' ? storeId : fixture.user.dept === 'TEST01' ? storeId : fixture.user.dept };
   }
+  // Một yêu cầu Bù công mẫu có ca thực tế NV khai (03/12/2026) để thử màn SM đối chiếu.
+  { const e = fixture.employees[1]; fixture.feedbacks = [{ id: 'fb-sample-1', empId: e.id, empName: e.name, name: e.name, dept: String(e.dept).split(',')[0], empRole: e.role, empType: e.type, date: '2026-10-20', shift: '6-16', hours: 10, issue: 'Quên chấm công (In/Out)', reason: 'Quên chấm công (In/Out)', note: 'Ở lại thêm 2 tiếng kiểm hàng', status: 'pending' }, ...(fixture.feedbacks || [])]; }
   // Trường hợp xấu nhất cho header: tên dài tối đa (40 ký tự) + tên đơn vị + logo.
   fixture.workspaceBranding = {
     appName: 'Cửa hàng GS25 Nguyễn Thị Minh Khai Q.1 ab'.slice(0, 40), organizationName: 'Công ty TNHH Thương mại Dịch vụ Mẫu',

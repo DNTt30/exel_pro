@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2, Search, CalendarClock, Save, Eye, X, Pencil } from 'lucide-react';
 import ShelfTriagePanel from '../../components/shelves/ShelfTriagePanel';
+import ShelfBulkAssign from '../../components/shelves/ShelfBulkAssign';
+import { deptIncludes } from '../../utils/shiftHelper';
+import { staffKind } from '../../utils/dashboardOverview';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { useStore } from '../../store/useStore';
 import { isOpsManager, canPickStore as canPickAnyStore } from '../../lib/authSession';
@@ -132,7 +135,8 @@ export default function ShelfDateBoard() {
   };
 
   const storeEmps = useMemo(
-    () => (employees || []).filter(e => !activeStore || e.dept === activeStore),
+    // Gồm cả NV làm chung nhiều cửa hàng ("A,B"); bỏ người đã nghỉ và Admin (OFC).
+    () => (employees || []).filter(e => (!activeStore || deptIncludes(e.dept, activeStore)) && e.isActive !== false && staffKind(e) !== 'ADMIN'),
     [employees, activeStore]
   );
 
@@ -268,6 +272,11 @@ export default function ShelfDateBoard() {
           <div className="text-sm font-semibold text-slate-600">Cửa hàng: {storeLabel}</div>
         )}
       </div>
+
+      {isManager && activeStore && (
+        <ShelfBulkAssign storeId={activeStore} storeLabel={storeLabel} employees={storeEmps} existingShelves={storeShelves}
+          saveShelf={saveShelf} defaultNotifyDays={DEFAULT_NOTIFY_DAYS} />
+      )}
 
       {isManager && (
         <div id="shelf-assign-form" className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">

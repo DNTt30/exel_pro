@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { Users, PieChart as PieChartIcon } from 'lucide-react';
+import { staffKind } from '../../utils/dashboardOverview';
 
 export default function EmployeeDemographicsWidget({ employees, filterDept }) {
   const [hovered, setHovered] = useState(null);
@@ -10,32 +11,16 @@ export default function EmployeeDemographicsWidget({ employees, filterDept }) {
     return employees.filter(e => String(e.dept || '').split(',').map(d => d.trim()).includes(filterDept) || e.sm_id === filterDept);
   }, [employees, filterDept]);
 
-  // Phân loại
+  // Phân loại (02/12/2026): OFC chính là Admin, không phải nhân viên cửa hàng → không vẽ vào biểu đồ, không cộng vào tổng.
   const stats = useMemo(() => {
-    let pt = 0; let ft = 0; let sm = 0; let ofc = 0;
-
-    filteredEmps.forEach(emp => {
-      const type = emp.type || '';
-      const role = emp.role || '';
-      
-      if (role.includes('SM') || role.includes('Cửa hàng trưởng') || type === 'SM') {
-        sm++;
-      } else if (role.includes('OFC') || role.includes('khu vực') || type === 'OFC') {
-        ofc++;
-      } else if (type === 'STPT' || type === 'PARTTIME' || role.includes('PT')) {
-        pt++;
-      } else {
-        ft++;
-      }
-    });
-
-    const total = pt + ft + sm + ofc;
+    const c = { SM: 0, FT: 0, PT: 0, ADMIN: 0 };
+    filteredEmps.forEach(emp => { c[staffKind(emp)] += 1; });
+    const total = c.PT + c.FT + c.SM;
     return {
-      pt, ft, sm, ofc, total,
-      ptPct: total ? (pt / total) * 100 : 0,
-      ftPct: total ? (ft / total) * 100 : 0,
-      smPct: total ? (sm / total) * 100 : 0,
-      ofcPct: total ? (ofc / total) * 100 : 0
+      pt: c.PT, ft: c.FT, sm: c.SM, ofc: c.ADMIN, total,
+      ptPct: total ? (c.PT / total) * 100 : 0,
+      ftPct: total ? (c.FT / total) * 100 : 0,
+      smPct: total ? (c.SM / total) * 100 : 0,
     };
   }, [filteredEmps]);
 
@@ -44,8 +29,7 @@ export default function EmployeeDemographicsWidget({ employees, filterDept }) {
     const data = [
       { key: 'PT', label: 'Part-time', value: stats.pt, pct: stats.ptPct, color: '#3b82f6', bg: 'bg-blue-500' }, // blue-500
       { key: 'FT', label: 'Full-time', value: stats.ft, pct: stats.ftPct, color: '#a855f7', bg: 'bg-purple-500' }, // purple-500
-      { key: 'SM', label: 'Quản lý CH', value: stats.sm, pct: stats.smPct, color: '#f59e0b', bg: 'bg-amber-500' }, // amber-500
-      { key: 'OFC', label: 'Văn phòng', value: stats.ofc, pct: stats.ofcPct, color: '#10b981', bg: 'bg-emerald-500' } // emerald-500
+      { key: 'SM', label: 'SM', value: stats.sm, pct: stats.smPct, color: '#f59e0b', bg: 'bg-amber-500' }, // amber-500
     ];
 
     let cumulativePct = 0;
@@ -154,6 +138,7 @@ export default function EmployeeDemographicsWidget({ employees, filterDept }) {
           ))}
         </div>
       </div>
+      <p className="mt-3 text-xs text-slate-600">Admin (OFC): {stats.ofc} người, không tính vào tổng.</p>
     </div>
   );
 }

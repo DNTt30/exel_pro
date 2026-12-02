@@ -8,6 +8,7 @@ import { getRoleBadgeInfo, WEEK_DAYS, formatISODate } from '../../data/constants
 import { canPickStore, isBuiltinStoreManager, isAreaManagerFromEmp } from '../../lib/authSession';
 import { visibleDeptIds } from '../../utils/dataScope';
 import { parseDateDetails } from '../../utils/dateHelper';
+import { normalizeShift } from '../../utils/shiftHelper';
 import { belongsToStore } from '../../utils/employeeSupport';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -21,7 +22,7 @@ const isCycleOrOvertimeFeedback = (fb) => {
   return false;
 };
 
-const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user }) => {
+const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, schedule }) => {
   const emp = useMemo(() => employees.find(e => e.id === fb.empId), [employees, fb.empId]);
   const empName = fb.empName || fb.name || emp?.name || 'Chưa cập nhật';
   const dept = fb.dept || emp?.dept || '-';
@@ -32,9 +33,12 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
   const dateDetails = useMemo(() => parseDateDetails(fb.date), [fb.date]);
 
   const [targetDay, setTargetDay] = useState(dateDetails.dayKey);
-  const [newShift, setNewShift] = useState(
-    fb.shift && fb.shift !== 'XAC_NHAN_CONG' && SHIFTS[fb.shift] ? fb.shift : '6-14'
-  );
+  // Ca thực tế NV khai khi tạo yêu cầu (03/12/2026): điền sẵn để SM chỉ đối chiếu và duyệt.
+  const reportedShift = fb.shift && fb.shift !== 'XAC_NHAN_CONG' ? fb.shift : '';
+  const [newShift, setNewShift] = useState(reportedShift || '6-14');
+  const shiftOptions = useMemo(() => [...new Set([...(reportedShift ? [reportedShift] : []), ...Object.keys(SHIFTS)])], [reportedShift]);
+  const scheduledCell = normalizeShift(dateDetails.weekMonday ? schedule?.[dateDetails.weekMonday]?.[fb.empId]?.[dateDetails.dayKey] : '');
+  const scheduledShift = scheduledCell.confirmed && scheduledCell.shift ? scheduledCell.shift : '';
   const [resolutionNote, setResolutionNote] = useState('');
 
   useEffect(() => {
@@ -105,6 +109,12 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
         ) : (
           <span className="font-semibold text-slate-800">{fb.issue || fb.reason || 'Báo bù / Đổi ca'}</span>
         )}
+        {!nonShiftRequest && (reportedShift || scheduledShift) && (
+          <div className="mt-1 flex flex-wrap gap-1 text-[11px]" data-testid={`fb-shift-compare-${fb.id}`}>
+            <span className="whitespace-nowrap rounded bg-blue-100 px-1.5 py-0.5 font-bold text-blue-800">Làm thực tế: {reportedShift || '—'}{fb.hours ? ` (${fb.hours}h)` : ''}</span>
+            <span className={`whitespace-nowrap rounded px-1.5 py-0.5 font-bold ${scheduledShift && reportedShift && scheduledShift !== reportedShift ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>Lịch: {scheduledShift === 'off' ? 'OFF' : scheduledShift || 'chưa có'}</span>
+          </div>
+        )}
       </td>
 
       {/* Ghi chú của NV */}
@@ -153,12 +163,12 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
                 </div>
 
                 <select
-                  className="bg-slate-50 border border-slate-300 rounded text-xs px-1.5 py-1 outline-none font-semibold text-slate-700 focus:border-blue-500 cursor-pointer w-20"
+                  className="bg-slate-50 border border-slate-300 rounded text-xs px-1.5 py-1 outline-none font-semibold text-slate-700 focus:border-blue-500 cursor-pointer min-w-20"
                   value={newShift}
                   onChange={e => setNewShift(e.target.value)}
                 >
-                  {Object.keys(SHIFTS).map(s => (
-                    <option key={s} value={s}>{s}</option>
+                  {shiftOptions.map(s => (
+                    <option key={s} value={s}>{s}{s === reportedShift ? ' (NV khai)' : ''}</option>
                   ))}
                 </select>
               </>
@@ -202,7 +212,7 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
 };
 
 export default function FeedbackCB() {
-  const { feedbacks, resolveFeedback, user, stores, employees, currentWeek } = useStore(useShallow((s) => ({ feedbacks: s.feedbacks, resolveFeedback: s.resolveFeedback, user: s.user, stores: s.stores, employees: s.employees, currentWeek: s.currentWeek })));
+  const { feedbacks, resolveFeedback, user, stores, employees, currentWeek, schedule, ensureWeeksLoaded } = useStore(useShallow((s) => ({ feedbacks: s.feedbacks, resolveFeedback: s.resolveFeedback, user: s.user, stores: s.stores, employees: s.employees, currentWeek: s.currentWeek, schedule: s.schedule, ensureWeeksLoaded: s.ensureWeeksLoaded })));
   const pickStore = canPickStore(user);
   const restrictStores = !isBuiltinStoreManager(user) && !isAreaManagerFromEmp(user);
 
@@ -211,6 +221,12 @@ export default function FeedbackCB() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
+
+  // Tải lịch các tuần có yêu cầu đang chờ để so "ca thực tế NV khai" với "ca trên lịch".
+  const pendingWeeks = useMemo(() => [...new Set((feedbacks || []).filter(fb => fb.status === 'pending').map(fb => parseDateDetails(fb.date).weekMonday).filter(Boolean))].sort().join(','), [feedbacks]);
+  useEffect(() => {
+    if (pendingWeeks) ensureWeeksLoaded?.(pendingWeeks.split(','))?.catch?.(() => {});
+  }, [pendingWeeks, ensureWeeksLoaded]);
 
   const allowedDepts = useMemo(() => new Set(visibleDeptIds(user, stores)), [user, stores]);
   const effectiveFilterDept = pickStore
@@ -339,6 +355,7 @@ export default function FeedbackCB() {
                     employees={employees}
                     currentWeek={currentWeek}
                     user={user}
+                    schedule={schedule}
                   />
                 ))
               )}

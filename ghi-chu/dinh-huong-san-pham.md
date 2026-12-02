@@ -23,3 +23,4 @@ Nguồn: Các yêu cầu và xác nhận của người dùng trong cuộc trao 
 - “Sao lưu tự động” phụ thuộc vào việc mở Dashboard không đáp ứng yêu cầu sao lưu nền. Hướng xử lý đã chọn là bỏ lời hứa tự động, giữ xuất Excel và ghi rõ dữ liệu được xuất.
 
 Quy tắc kỹ thuật gốc: [AGENTS.md](../AGENTS.md) và [skill ngữ cảnh dự án](../.agents/skills/schedule-app-context/SKILL.md). Việc chưa xong: [dang-lam.md](../dang-lam.md).
+- **Thuật ngữ vai trò (người dùng xác nhận 02/12/2026):** OFC chính là Admin (quản lý khu vực/văn phòng), không phải nhân viên cửa hàng. Thống kê nhân sự cửa hàng chỉ đếm SM / Full-time / Part-time; OFC (Admin) tách riêng, không cộng vào tổng nhân viên cửa hàng. Giao diện nên ghi "Admin (OFC)" thay vì "Văn phòng".

@@ -1023,7 +1023,22 @@ export default function EmployeeSchedule() {
         </div>
       )}
 
-      {!weekNotCached && displayView === 'table' && <StoreWeekSchedule className="sm:hidden" groupedEmployees={groupedEmps} schedule={weekSchedule} week={currentWeek} userId={user?.id} />}
+      {!weekNotCached && displayView === 'table' && (
+        // Hướng dẫn đăng ký ngay trên bảng cả cửa hàng (02/12/2026): NV báo "đăng ký ở lịch cả cửa hàng không được".
+        <div data-testid="store-register-hint" className={`print:hidden mx-2 mt-2 rounded-xl border px-3 py-2 text-sm font-semibold ${canRegister ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+          {canRegister
+            ? <>Đang mở đăng ký: chạm vào ô ở dòng <b>"Bạn"</b> (viền xanh) để chọn ca rảnh hoặc Nghỉ.</>
+            : !isFutureWeek
+              ? <span className="flex flex-wrap items-center gap-2">Tuần này đã qua hạn đăng ký.
+                  <button type="button" data-testid="go-register-next-week" onClick={() => setCurrentWeek(nextWeekDateStr)} className="min-h-10 rounded-lg bg-emerald-600 px-3 font-bold text-white">Đăng ký tuần sau</button></span>
+              : !deadlineReady
+                ? 'Đang kiểm tra hạn đăng ký…'
+                : isDeadlineExpired
+                ? `Đã hết hạn đăng ký tuần này${deadlineInfo?.formattedDeadline ? ` (${deadlineInfo.formattedDeadline})` : ''}. Cần thay đổi thì báo Cửa hàng trưởng.`
+                : 'Lịch tuần này đã chốt, không đăng ký thêm được. Cần thay đổi thì báo Cửa hàng trưởng.'}
+        </div>
+      )}
+      {!weekNotCached && displayView === 'table' && <StoreWeekSchedule className="sm:hidden" groupedEmployees={groupedEmps} schedule={weekSchedule} week={currentWeek} userId={user?.id} canRegister={canRegister} onRegister={(day, value) => handleShiftChange(user, day, value)} />}
       {!weekNotCached && displayView === 'table' && (
         <div className="hidden sm:block min-h-0 flex-1 overflow-auto excel-table-container touch-auto bg-slate-100 p-2 relative print:p-0 print:m-0 print:bg-white print:overflow-visible print:block print:h-auto">
           {(supportDaysThisWeek.length > 0 || swapDaysThisWeek.length > 0) && (

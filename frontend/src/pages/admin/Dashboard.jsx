@@ -9,6 +9,7 @@ import DashboardCharts from '../../components/DashboardCharts';
 import StaffingGapChart from '../../components/charts/StaffingGapChart';
 import KpiCardsGrid from '../../components/dashboard/KpiCardsGrid';
 import MonthConfirmWidget from '../../components/dashboard/MonthConfirmWidget';
+import OverviewVisuals from '../../components/dashboard/OverviewVisuals';
 import { visibleStoresForAdmin } from '../../utils/dataScope';
 import { belongsToStore } from '../../utils/employeeSupport';
 import StoreBreakdownCards from '../../components/dashboard/StoreBreakdownCards';
@@ -32,7 +33,7 @@ const EMPTY_SCHED = {};
 
 export default function Dashboard() {
   const branding = useWorkspaceBranding();
-  const { employees, schedule, currentWeek, setCurrentWeek, stores, user, shelves, shelfItems, ensureWeeksLoaded } = useStore(useShallow((s) => ({ employees: s.employees, schedule: s.schedule, currentWeek: s.currentWeek, setCurrentWeek: s.setCurrentWeek, stores: s.stores, user: s.user, shelves: s.shelves, shelfItems: s.shelfItems, ensureWeeksLoaded: s.ensureWeeksLoaded })));
+  const { employees, schedule, currentWeek, setCurrentWeek, stores, user, shelves, shelfItems, ensureWeeksLoaded, scheduleWeeks } = useStore(useShallow((s) => ({ employees: s.employees, schedule: s.schedule, currentWeek: s.currentWeek, setCurrentWeek: s.setCurrentWeek, stores: s.stores, user: s.user, shelves: s.shelves, shelfItems: s.shelfItems, ensureWeeksLoaded: s.ensureWeeksLoaded, scheduleWeeks: s.scheduleWeeks })));
   const pickStore = canPickStore(user);
   const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
 
@@ -637,6 +638,8 @@ export default function Dashboard() {
             onShowOvertime={() => { setFilterOnlyOvertime(true); handleTabChange('analytics'); setTimeout(() => document.getElementById('pt-detail-table')?.scrollIntoView({ behavior: 'smooth' }), 0); }}
             scrollToChart={scrollToChart}
           />
+
+          <OverviewVisuals employees={currentDeptEmployees} stores={visibleStores} weekSchedule={weekSchedule} scheduleWeeks={scheduleWeeks} week={currentWeek} filterDept={filterDept} />
 
           <MonthConfirmWidget storeId={filterDept} cycleKey={selectedMonthCycle} />
 

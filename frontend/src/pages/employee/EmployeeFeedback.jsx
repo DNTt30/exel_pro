@@ -5,7 +5,9 @@ import { Send, Image as ImageIcon, Clock, XCircle, AlertTriangle, FileText, Hist
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatISODate } from '../../data/constants';
 import { calculateCycleConfirmedHours } from '../../utils/timesheetValues';
-import { getPayrollCycleDates, getPayrollCycleFromWeek, getFeedbackMinDate, isFeedbackDateExpired } from '../../utils/dateHelper';
+import { getPayrollCycleDates, getPayrollCycleFromWeek, getFeedbackMinDate, isFeedbackDateExpired, parseDateDetails } from '../../utils/dateHelper';
+import ActualShiftField, { isValidActualShift, shiftHours } from '../../components/employee/ActualShiftField';
+import { normalizeShift } from '../../utils/shiftHelper';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from '../../components/ui/toastStore';
 
@@ -39,6 +41,8 @@ export default function EmployeeFeedback() {
   const [date, setDate] = useState('');
   const [issue, setIssue] = useState('Quên chấm công (In/Out)');
   const [note, setNote] = useState('');
+  const [actualShift, setActualShift] = useState('');
+  const needsShift = reportType === 'STANDARD' && issue !== 'Khác';
   const [imageUrl, setImageUrl] = useState('');
   const [imagePreview, setImagePreview] = useState('');
 
@@ -123,6 +127,16 @@ export default function EmployeeFeedback() {
     setNote(`Em làm Part-time có tổng giờ làm trong chu kỳ lương là ${monthTotalHours}h (vượt định mức 91h). Kính gửi C&B và SM duyệt công cho em.`);
   };
 
+  // Ca trên lịch của ngày được chọn, để NV đối chiếu khi ghi ca thực tế.
+  const dateInfo = useMemo(() => (date ? parseDateDetails(date) : null), [date]);
+  useEffect(() => {
+    if (dateInfo?.weekMonday) ensureWeeksLoaded?.([dateInfo.weekMonday])?.catch?.(() => {});
+  }, [dateInfo?.weekMonday, ensureWeeksLoaded]);
+  const scheduledShift = useMemo(() => {
+    const cell = normalizeShift(dateInfo?.weekMonday ? schedule?.[dateInfo.weekMonday]?.[user?.id]?.[dateInfo.dayKey] : '');
+    return cell.confirmed && cell.shift && cell.shift !== 'off' ? cell.shift : '';
+  }, [dateInfo, schedule, user?.id]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (sending) return;
@@ -131,6 +145,10 @@ export default function EmployeeFeedback() {
     // Kiểm tra Deadline chốt công mùng 10 hàng tháng
     if (date && isFeedbackDateExpired(date, new Date())) {
       return toast.error('Đã quá hạn chốt dữ liệu chu kỳ (17h30 ngày 10 tháng kế tiếp). Bạn không thể gửi báo cáo cho chu kỳ đã khóa.');
+    }
+
+    if (needsShift && !isValidActualShift(actualShift)) {
+      return toast.error('Vui lòng chọn ca làm thực tế (giờ vào – giờ ra) để SM đối chiếu');
     }
 
     let finalIssue = issue;
@@ -156,6 +174,7 @@ export default function EmployeeFeedback() {
       issue: finalIssue,
       note: finalNote,
       imageUrl,
+      ...(needsShift ? { shift: actualShift, hours: shiftHours(actualShift) } : {}),
       isPTOvertime: reportType === 'PT_OVERTIME',
       overtimeHours: reportType === 'PT_OVERTIME' ? parseFloat(overtimeHours) || 0 : undefined
     });
@@ -167,6 +186,7 @@ export default function EmployeeFeedback() {
 
     setDate('');
     setNote('');
+    setActualShift('');
     setImageUrl('');
     toast.success('Đã gửi báo cáo thành công! Vui lòng chờ Quản lý và phòng C&B duyệt.');
   };
@@ -369,6 +389,7 @@ export default function EmployeeFeedback() {
                     </select>
                   </div>
                 </div>
+                {needsShift && <ActualShiftField key={date} value={actualShift} onChange={setActualShift} scheduledShift={scheduledShift} />}
               </>
             )}
 

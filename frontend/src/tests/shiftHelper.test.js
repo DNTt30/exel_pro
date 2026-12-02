@@ -258,9 +258,9 @@ describe('Shift Helper Logic & Business Rules', () => {
   });
 
   describe('staffing config', () => {
-    it('falls back to 2-2-1 and uses weekend override', () => {
+    it('falls back to 1 người mỗi ca and uses weekend override', () => {
       const empty = getStaffingMatrix({}, 'T2');
-      expect(empty['6-14']).toBe(2);
+      expect(empty['6-14']).toBe(1);
       expect(empty['22-6']).toBe(1);
 
       const store = {

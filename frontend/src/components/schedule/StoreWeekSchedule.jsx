@@ -1,9 +1,13 @@
-import { WEEK_DAYS } from '../../data/constants';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { WEEK_DAYS, DAY_FULL_NAMES } from '../../data/constants';
+import AvailabilityPicker from '../employee/AvailabilityPicker';
 import { SHIFTS } from '../../data/initialData';
 import { normalizeShift } from '../../utils/shiftHelper';
 
 // Bảng lịch CẢ TUẦN của cửa hàng cho nhân viên (điện thoại): tên + 7 ngày, tối giản, chỉ xem.
 // Thay cho bảng xem từng ngày (quyết định 02/12/2026): nhân viên cần nhìn cả tuần để dễ theo dõi.
+// 02/12/2026: khi đang mở đăng ký (canRegister), chạm ô ở dòng "Bạn" để đăng ký ca rảnh ngay trong bảng.
 
 const isoDay = (week, idx) => {
   const d = new Date(`${week}T12:00:00`);
@@ -33,7 +37,8 @@ function Cell({ cell, store }) {
   );
 }
 
-export default function StoreWeekSchedule({ groupedEmployees, schedule, week, userId, className = '' }) {
+export default function StoreWeekSchedule({ groupedEmployees, schedule, week, userId, className = '', canRegister = false, onRegister }) {
+  const [openDay, setOpenDay] = useState(null);
   const today = new Date().toDateString();
   const days = WEEK_DAYS.map((day, i) => {
     const d = isoDay(week, i);
@@ -81,7 +86,13 @@ export default function StoreWeekSchedule({ groupedEmployees, schedule, week, us
                         </th>
                         {days.map(({ day, isToday }) => (
                           <td key={day} className={`px-0.5 py-2 text-center ${isToday ? 'bg-blue-50/70' : ''}`}>
-                            <Cell cell={cells[day]} store={store} />
+                            {me && canRegister && !emp.isBorrowedTo ? (
+                              <button type="button" data-testid={`register-cell-${day}`} onClick={() => setOpenDay(day)}
+                                aria-label={`Đăng ký ca ${DAY_FULL_NAMES[day] || day}`}
+                                className="min-h-10 w-full rounded-md border-2 border-dashed border-emerald-500 bg-white px-0.5 font-bold text-emerald-700">
+                                {cells[day].shift ? <Cell cell={cells[day]} store={store} /> : '+'}
+                              </button>
+                            ) : <Cell cell={cells[day]} store={store} />}
                           </td>
                         ))}
                       </tr>
@@ -96,6 +107,20 @@ export default function StoreWeekSchedule({ groupedEmployees, schedule, week, us
           </div>
         );
       })}
+      {openDay && createPortal(
+        <div role="dialog" aria-modal="true" aria-labelledby="register-day-title" className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center bg-slate-900/40" onClick={() => setOpenDay(null)}>
+          <div className="w-full sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-white p-4 space-y-3" onClick={e => e.stopPropagation()}>
+            <div className="flex items-center justify-between gap-2">
+              <button type="button" aria-label="Ngày trước" disabled={openDay === WEEK_DAYS[0]} onClick={() => setOpenDay(WEEK_DAYS[WEEK_DAYS.indexOf(openDay) - 1])} className="h-11 w-11 rounded-xl border border-slate-300 text-xl font-black disabled:opacity-30">‹</button>
+              <h2 id="register-day-title" className="text-center text-lg font-black text-slate-900">{DAY_FULL_NAMES[openDay] || openDay} · {days.find(d => d.day === openDay)?.label}</h2>
+              <button type="button" aria-label="Ngày sau" disabled={openDay === WEEK_DAYS.at(-1)} onClick={() => setOpenDay(WEEK_DAYS[WEEK_DAYS.indexOf(openDay) + 1])} className="h-11 w-11 rounded-xl border border-slate-300 text-xl font-black disabled:opacity-30">›</button>
+            </div>
+            <AvailabilityPicker key={openDay} value={schedule[userId]?.[openDay]} dayLabel={openDay} onSave={v => onRegister?.(openDay, v)} />
+            <button type="button" data-testid="register-day-done" onClick={() => setOpenDay(null)} className="min-h-12 w-full rounded-xl bg-emerald-600 font-black text-white">Xong</button>
+          </div>
+        </div>,
+        document.body,
+      )}
     </section>
   );
 }

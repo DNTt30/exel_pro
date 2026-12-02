@@ -27,3 +27,4 @@ Nguồn: Yêu cầu chỉ xếp ca NV đăng ký và các trả lời xác nhậ
 - **Đã cũ:** tự động lấy người rảnh/OFF để lấp thiếu. Yêu cầu sau đó giới hạn gợi ý vào ca đã đăng ký; chi viện cần quản lý quyết định.
 
 Kết quả đã kiểm chứng: [ket-qua-kiem-tra.md](ket-qua-kiem-tra.md). Công việc còn dở: [dang-lam.md](../dang-lam.md).
+- **Định biên mặc định & cảnh báo thiếu người (quyết định người dùng 02/12/2026):** cửa hàng chưa cài định biên thì mỗi ca (6-14, 14-22, 22-6) cần **1 người**; cảnh báo khi đó = giờ nào chưa có ai ("chưa có ai"). Cửa hàng đã cài số lớn hơn thì cảnh báo ghi "có X/cần Y". Ca không cài trong định biên đã lưu = 0 người. Ca nối nhau (6-10 + 10-14) tính là 1 người có mặt mỗi giờ. Thay mặc định cũ 2-2-1. Sửa định biên: nút "Sửa định biên" trên Lịch ca (Admin/AM).

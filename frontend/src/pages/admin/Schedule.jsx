@@ -18,6 +18,7 @@ import { exportScheduleToExcel } from '../../utils/excelExport';
 import { exportScheduleToPDF } from '../../utils/pdfExport';
 import { normalizeShift, getShiftHours } from '../../utils/shiftHelper';
 import { hourlyCoverageGaps } from '../../utils/hourlyCoverage';
+import StaffingQuickEdit from '../../components/schedule/StaffingQuickEdit';
 import { isOpsManager, canPickStore } from '../../lib/authSession';
 import { visibleDeptIds } from '../../utils/dataScope';
 import { belongsToStore } from '../../utils/employeeSupport';
@@ -482,6 +483,7 @@ export default function Schedule() {
 
       <div className="print:hidden px-2 pt-1 space-y-2">
         <WeekFlowBar storeId={flowStore} weekDate={currentWeek} />
+        {viewMode === 'week' && coverageStoreId && <StaffingQuickEdit store={stores.find(st => st.id === coverageStoreId) || { id: coverageStoreId, staffing: null }} />}
         <StoreHoursBudget stores={stores.filter(s => allowedFlow.has(s.id) && (flowStore === 'ALL' || s.id === flowStore))} employees={employees} schedule={weekSchedule} week={currentWeek} />
         <ConflictPanel findings={conflictFindings} />
       </div>
@@ -870,7 +872,7 @@ export default function Schedule() {
                           ? 'bg-blue-200/90 text-blue-950 font-black ring-1 ring-blue-500'
                           : (isSunday ? 'bg-orange-50/80 text-orange-950' : 'bg-slate-200 text-slate-700')
                       }`}
-                      title={`${dayLabel} ngày ${dateStr}${hasDeficit ? ` · Thiếu người: ${dayDeficits.map(d => `${d.label} cần ${d.required}, có ${d.actual}`).join('; ')}` : ''}`}
+                      title={`${dayLabel} ngày ${dateStr}${hasDeficit ? ` · Thiếu người: ${dayDeficits.map(d => (d.actual === 0 ? `${d.label} chưa có ai` : `${d.label} cần ${d.required}, có ${d.actual}`)).join('; ')}` : ''}`}
                     >
                       <div className="flex flex-col items-center justify-center leading-tight">
                         <span className={`text-xs font-black ${isSunday ? 'text-rose-600' : ''}`}>
@@ -885,11 +887,11 @@ export default function Schedule() {
                         {hasDeficit && (
                           <span data-testid={`hour-gaps-${day}`}
                             className="mt-1 w-full rounded-md bg-rose-100 text-rose-800 border border-rose-300 px-0.5 py-0.5 text-[9.5px] font-bold leading-tight"
-                            aria-label={`Thiếu người ${dayLabel}: ${dayDeficits.map(d => `${d.label} thiếu ${d.missing} (có ${d.actual}/${d.required})`).join(', ')}`}
+                            aria-label={`Thiếu người ${dayLabel}: ${dayDeficits.map(d => (d.actual === 0 ? `${d.label} chưa có ai` : `${d.label} có ${d.actual}/cần ${d.required}`)).join(', ')}`}
                           >
-                            <span className="flex items-center justify-center gap-0.5"><AlertTriangle size={9} className="shrink-0" aria-hidden="true" />Thiếu người</span>
+                            <span className="flex items-center justify-center gap-0.5"><AlertTriangle size={9} className="shrink-0" aria-hidden="true" />{dayDeficits.every(d => d.actual === 0) ? 'Chưa có người' : 'Thiếu người'}</span>
                             {dayDeficits.slice(0, 3).map(d => (
-                              <span key={d.start} className="block whitespace-nowrap tabular-nums font-semibold">{d.label} −{d.missing}</span>
+                              <span key={d.start} className="block whitespace-nowrap tabular-nums font-semibold">{d.label}<span className="block font-medium">{d.actual === 0 ? 'chưa có ai' : `có ${d.actual}/cần ${d.required}`}</span></span>
                             ))}
                             {dayDeficits.length > 3 && <span className="block font-semibold">+{dayDeficits.length - 3} khung</span>}
                           </span>

@@ -11,7 +11,8 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useGroupedEmployees } from '../../hooks/useGroupedEmployees';
 import { exportScheduleToExcel } from '../../utils/excelExport';
 import { WEEK_DAYS, DAY_FULL_NAMES, getCurrentMondayWeek } from '../../data/constants';
-import { normalizeShift, getShiftHours, checkEmployeeShiftRestGap, calculateEmployeeWeeklyHours, parseShiftForCell } from '../../utils/shiftHelper';
+import { normalizeShift, getShiftHours, checkEmployeeShiftRestGap, calculateEmployeeWeeklyHours, parseShiftForCell, registrationCell } from '../../utils/shiftHelper';
+import AvailabilityPicker from '../../components/employee/AvailabilityPicker';
 import { getStoreLabel, isSupportAssignment, getSwapsForWeek, getSwapBadgeForDay } from '../../utils/scheduleAnnotations';
 import { useRegistrationDeadline } from '../../hooks/useRegistrationDeadline';
 import ShiftSwapModal from '../../components/modals/ShiftSwapModal';
@@ -138,7 +139,8 @@ export default function EmployeeSchedule() {
       return;
     }
     setSaveStatus('saving');
-    const valToSave = value === 'off' ? 'off' : { shift: value, confirmed: false, registered: true };
+    // value: 'off' | '' (xóa) | mã ca | danh sách ca rảnh (NV rảnh nhiều ca, SM chốt 1 ca)
+    const valToSave = value === 'off' || value === '' ? value : registrationCell(Array.isArray(value) ? value : String(value).split(/[,;+]/).map(v => normalizeShift(v.trim()).shift));
     try { await updateShift(currentWeek, user.id, day, valToSave); } catch { setSaveStatus('error'); return; }
     setTimeout(() => setSaveStatus('saved'), 400);
   }, [currentWeek, updateShift, user?.id, isFutureWeek, isDeadlineExpired, isDraft, deadlineInfo?.formattedDeadline]);
@@ -241,7 +243,7 @@ export default function EmployeeSchedule() {
 
       const isToday = today.toDateString() === dateObj.toDateString();
       const rawVal = mySched[dayKey] || '';
-      const { shift, covering_store, confirmed, isConfirmed } = normalizeShift(rawVal);
+      const { shift, covering_store, confirmed, isConfirmed, options } = normalizeShift(rawVal);
       const isOff = !shift || shift === 'off';
       const shiftInfo = SHIFTS[shift] || null;
       const hours = isOff ? 0 : getShiftHours(shift);
@@ -269,6 +271,7 @@ export default function EmployeeSchedule() {
         hours,
         rawVal,
         restWarning,
+        options,
         isConfirmed: confirmed ?? isConfirmed ?? true
       };
     });
@@ -888,10 +891,10 @@ export default function EmployeeSchedule() {
                             }
                           }
                         >
-                          <div>{card.shift}</div>
+                          <div>{!card.isConfirmed && card.options.length > 1 ? card.options.join(' · ') : card.shift}</div>
                           {!card.isConfirmed && (
                             <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                              (Lịch rảnh đăng ký - Chưa chốt)
+                              {card.options.length > 1 ? `Rảnh ${card.options.length} ca · chờ SM xếp 1 ca` : '(Lịch rảnh đăng ký - Chưa chốt)'}
                             </div>
                           )}
                         </div>
@@ -967,17 +970,7 @@ export default function EmployeeSchedule() {
                     {/* Interactive Shift Changer (Khi lịch đang mở) */}
                     {canEdit && (
                       <div className="pt-2 border-t border-slate-100 mt-auto">
-                        <label className="block text-[10px] font-bold text-slate-500 mb-1">Đăng ký ca ngày này:</label>
-                        <select aria-label="Đăng ký ca ngày này"
-                          className="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-xs"
-                          value={card.shift || 'off'}
-                          onChange={e => handleShiftChange(user, card.dayKey, e.target.value)}
-                        >
-                          <option value="off">OFF</option>
-                          {Object.keys(SHIFTS).filter(s => s !== 'off').map(s => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
+                        <AvailabilityPicker value={card.rawVal} dayLabel={card.dayKey} onSave={v => handleShiftChange(user, card.dayKey, v)} />
                       </div>
                     )}
                   </div>

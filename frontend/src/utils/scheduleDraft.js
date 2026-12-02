@@ -37,7 +37,7 @@ export function reviewScheduleDraft(employees, storeId, draft, options) {
       const before = source[emp.id]?.[day];
       const after = shifts[day];
       if (canonical(before) === canonical(after)) continue;
-      if (!draftCellEditable(before) || after !== normalizeShift(before).shift) findings.push({ message: `${emp.name} · ${day}: chỉ được chọn đúng ca đăng ký; giữ nguyên ca đã chốt, OFF và ngày trống.`, severity: 'ERROR' });
+      if (!draftCellEditable(before) || !normalizeShift(before).options.includes(after)) findings.push({ message: `${emp.name} · ${day}: chỉ được chọn đúng ca đăng ký; giữ nguyên ca đã chốt, OFF và ngày trống.`, severity: 'ERROR' });
     }
     const count = countConfirmedShifts(shifts);
     if (count > max) findings.push({ message: `${emp.name}: ${count} ca vượt giới hạn ${max} ca/tuần.`, severity: 'ERROR' });

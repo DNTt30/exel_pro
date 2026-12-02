@@ -14,7 +14,7 @@
 ## Đã triển khai thật
 
 - Đúng dự án `plitfdjzuealjxbylwxy` (khớp cấu hình frontend và DB).
-- Đã chạy riêng `docs/sql_password_reset_otps.sql` qua Management API, không chạy toàn bộ migration cũ. Bản migration tương đương: `supabase/migrations/20260927000000_password_reset_otps.sql`. Đây là áp dụng SQL trực tiếp; không dùng `db push` cho các migration cũ chưa triển khai.
+- Đã chạy riêng bản SQL password reset (file docs cũ đã xóa 02/12/2026, nội dung giống hệt migration bên dưới) qua Management API, không chạy toàn bộ migration cũ. Bản migration tương đương: `supabase/migrations/20260927000000_password_reset_otps.sql`. Đây là áp dụng SQL trực tiếp; không dùng `db push` cho các migration cũ chưa triển khai.
 - Đã deploy riêng Edge Function `reset-password` bằng `--use-api --no-verify-jwt`. Bản cũ được tải về `artifacts/password-release/previous/` để phục hồi nếu cần.
 - Đã xác nhận RLS trên cả hai bảng OTP. Live HTTP smoke: ID sai → 400; email chưa cấu hình → 503; reset trực tiếp thiếu JWT → 401; mật khẩu yếu → 400. Không gửi OTP hoặc đổi mật khẩu tài khoản thật trong smoke test.
 

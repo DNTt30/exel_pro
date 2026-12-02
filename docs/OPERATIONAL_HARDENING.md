@@ -17,13 +17,13 @@ Sao chép tuần trước, danh mục ca, nhập/xuất Excel, giao diện mobil
 
 ## Thứ tự đưa lên hệ thống
 
-1. Xác nhận database nền đã hoàn thành [catchup](DATABASE_CATCHUP_20260928.md). Không dùng `legacy_sql_scripts/` để cài mới.
+1. Xác nhận database nền đã hoàn thành [catchup](DATABASE_CATCHUP_20260928.md). Không dùng SQL lịch sử (thư mục `legacy_sql_scripts/` đã xóa 02/12/2026) để cài mới.
 2. Chạy lần lượt bằng Supabase SQL Editor (mỗi file một transaction):
    - `supabase/migrations/20261012000000_workspace_branding.sql`
    - `supabase/migrations/20261012000001_workspace_roles.sql`
    - `supabase/migrations/20261012000002_operational_hardening.sql`
    - `supabase/migrations/20261014000000_workspace_role_read_grant.sql`
-3. Các bản SQL Editor tương ứng nằm trong `docs/sql_workspace_branding.sql` và `docs/sql_workspace_roles.sql`. Bản roles trong docs đã gồm quyền đọc bổ sung ngày 14/10; nếu chạy migration theo phiên bản phải chạy cả file ngày 14/10. File hardening cũng được kiểm tra chạy lại an toàn.
+3. Các bản SQL Editor tương ứng: `supabase/migrations/20261012000000_workspace_branding.sql` và `docs/sql_workspace_roles.sql`. Bản roles trong docs đã gồm quyền đọc bổ sung ngày 14/10; nếu chạy migration theo phiên bản phải chạy cả file ngày 14/10. File hardening cũng được kiểm tra chạy lại an toàn.
 4. Migration thành công mới build/phát hành frontend. Frontend dùng RPC mới và sẽ báo lỗi nếu database chưa cập nhật; không hạ xuống đường lưu bỏ kiểm tra.
 5. Dùng tài khoản thử: SM lưu ca hợp lệ; thử ca trùng và thiếu nghỉ; Admin hủy rồi xác nhận ngoại lệ; kiểm tra nhật ký; duyệt tuần và kiểm tra chuông nhân viên. Không thử trên lịch thật đang vận hành.
 

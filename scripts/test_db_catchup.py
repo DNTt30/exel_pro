@@ -35,7 +35,7 @@ def snapshot():
 before = snapshot()
 sql(OUTPUT.read_text(encoding='utf-8'))
 assert snapshot() == before, 'Rerun changed existing rows'
-sql((ROOT / 'docs/sql_database_catchup_checks.sql').read_text(encoding='utf-8'))
+sql((ROOT / 'scripts/fixtures/sql_database_catchup_checks.sql').read_text(encoding='utf-8'))
 print('PASS lookup, credential RPC, legacy/new feedback names, shelf replacement, rerun preserves rows', flush=True)
 
 # A late failure must roll back the entire copy/paste, including earlier DDL.

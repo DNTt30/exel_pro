@@ -27,6 +27,10 @@ if (isAgentSandbox && auditPath) {
   fixture.setCurrentWeek = async week => useStore.setState({ currentWeek: week });
   fixture.user = auditUser(new URLSearchParams(location.search).get('as') || 'employee', fixture.employees);
   fixture.syncStatus = 'ok';
+  // Lưu ca tại chỗ (không mạng) để thử thao tác đăng ký/xếp ca.
+  fixture.updateShift = async (week, empId, day, value) => useStore.setState(st => ({
+    schedule: { ...st.schedule, [week]: { ...st.schedule[week], [empId]: { ...st.schedule[week]?.[empId], [day]: value } } },
+  }));
   // Cửa hàng thật thường 12–20 người: thêm 10 nhân viên mẫu để thử cuộn/bảng dài như thực tế.
   const extraNames = ['Giang', 'Hà', 'Khánh', 'Linh', 'Minh', 'Nam', 'Oanh', 'Phúc', 'Quân', 'Trang'];
   const rota = ['6-14', '14-22', '22-6', 'off', '6-14', '14-22', 'off'];
@@ -37,6 +41,8 @@ if (isAgentSandbox && auditPath) {
       fixture.schedule[week][id] = Object.fromEntries(WEEK_DAYS.map((d, k) => [d, rota[(k + i) % 7]]));
     }
   });
+  // Một NV rảnh nhiều ca trong ngày (SM chốt 1 ca) để thử hiển thị/chốt.
+  if (fixture.schedule[NEXT_WEEK]?.[fixture.employees[0].id]) fixture.schedule[NEXT_WEEK][fixture.employees[0].id].T3 = { shift: '6-14', options: ['6-14', '14-22'], confirmed: false, registered: true };
   // Trường hợp xấu nhất cho header: tên dài tối đa (40 ký tự) + tên đơn vị + logo.
   fixture.workspaceBranding = {
     appName: 'Cửa hàng GS25 Nguyễn Thị Minh Khai Q.1 ab'.slice(0, 40), organizationName: 'Công ty TNHH Thương mại Dịch vụ Mẫu',

@@ -32,7 +32,7 @@ Quản lý được đề xuất tài liệu chung và tài liệu trong phạm 
 Đợt chuyển toàn bộ công thức và Sổ tay ngày 18/10 có thêm hai migration và danh mục 98 tài liệu chờ duyệt. Khi triển khai bản hiện tại, thực hiện thêm [hướng dẫn chuyển danh mục](HANDBOOK_CATALOG_MIGRATION.md); không dừng ở migration ngày 17/10 bên dưới.
 
 1. Sao lưu schema và dữ liệu `handbook_entries` nếu bảng đã tồn tại. Rà số tài liệu/ảnh hiện có.
-2. Chạy nguyên file `supabase/migrations/20261017000000_handbook_publication.sql` bằng SQL Editor hoặc migration runner có quyền tạo policy Storage. Không chạy lại `docs/sql_handbook_entries.sql` cũ hoặc seed SQL trực tiếp.
+2. Chạy nguyên file `supabase/migrations/20261017000000_handbook_publication.sql` bằng SQL Editor hoặc migration runner có quyền tạo policy Storage. Không chạy lại SQL handbook cũ hoặc seed SQL trực tiếp (đã xóa 02/12/2026, xem lịch sử git nếu cần).
 3. Migration chạy lại an toàn, thay policy `USING(true)`, tạo bảng đề nghị, RPC và bucket private. **Tài liệu legacy chưa có dấu duyệt sẽ chuyển thành đề nghị để Admin kiểm tra**, không tự công bố vì trước đây bảng có policy mở. Không xóa nội dung cũ.
 4. Chạy test/lint/build rồi phát hành frontend. Không cần đổi Gemini key hay deploy `chat-proxy` cho thay đổi này.
 5. Dùng dữ liệu thử: SM tạo tài liệu cửa hàng A; nhân viên chưa thấy trước duyệt; Admin duyệt; nhân viên A thấy và hỏi TÚ mini; nhân viên B không thấy. Sửa định lượng vẫn giữ bản cũ tới khi duyệt; gỡ chỉ có hiệu lực sau duyệt. Kiểm tra tải ảnh bằng tài khoản đúng/sai cửa hàng.

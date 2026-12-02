@@ -47,7 +47,8 @@ export default function ShiftInput({
     // KHÔNG CÓ MÀU! Nền trắng / trong suốt, chữ xám slate đậm, viền nét đứt
     cellBg = '#ffffff';
     cellText = '#334155';
-    displayLabel = shiftInfo?.label || shiftCode;
+    // NV rảnh nhiều ca: hiện tất cả ca rảnh, SM chạm để chốt 1 ca.
+    displayLabel = normalized.options.length > 1 ? normalized.options.join(' · ') : (shiftInfo?.label || shiftCode);
     isUnconfirmedReg = true;
   } else if (shiftInfo) {
     // CA ĐÃ CHỐT: Luôn hiển thị màu sắc ca trực trực quan chuẩn nhận diện GS25
@@ -216,7 +217,8 @@ export default function ShiftInput({
       window.innerWidth < 1024 ||
       (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
     );
-    if (isTouchOrMobile) {
+    // NV rảnh nhiều ca: luôn mở bảng chọn để SM chốt 1 ca (cả trên máy tính).
+    if (isTouchOrMobile || (isUnconfirmedReg && normalized.options.length > 1)) {
       updatePopoverPosition();
       setShowMobilePicker(true);
     }
@@ -224,7 +226,8 @@ export default function ShiftInput({
 
   const selectShiftFromPicker = (selected) => {
     setShowMobilePicker(false);
-    if (selected !== shiftCode) {
+    // Ca đăng ký chưa chốt: chọn đúng ca đó vẫn phải lưu (để chốt), trước đây bị bỏ qua.
+    if (selected !== shiftCode || isUnconfirmedReg) {
       onChange(selected);
     }
   };
@@ -276,10 +279,10 @@ export default function ShiftInput({
           title={isBorrowed 
             ? `Chi viện ${normalized.covering_store} (Click đúp để sửa)` 
             : isUnconfirmedReg 
-              ? `Lịch rảnh đăng ký: ${shiftCode} (Chưa chốt / Không màu)` 
+              ? `Lịch rảnh đăng ký: ${normalized.options.join(', ') || shiftCode} (Chưa chốt — chạm để chọn ca chốt)` 
               : '(Chạm để chọn ca, click đúp hoặc gõ để sửa)'}
           className={`w-full h-full min-h-[38px] flex items-center justify-center select-none px-0.5 py-0 relative ${
-            isBorrowed ? 'text-[11px] font-black tracking-tight pb-2' : 'text-xs font-bold'
+            isBorrowed ? 'text-[11px] font-black tracking-tight pb-2' : normalized.options.length > 1 && isUnconfirmedReg ? 'text-[10px] font-bold leading-tight text-center whitespace-normal pr-3' : 'text-xs font-bold'
           } ${
             isUnconfirmedReg ? 'border-2 border-dashed border-slate-300 bg-white font-semibold' : ''
           } ${
@@ -356,21 +359,25 @@ export default function ShiftInput({
               </button>
             </div>
 
-            {/* Quick Chốt Ca nếu là ca đăng ký chưa chốt */}
+            {/* Chốt nhanh ca đăng ký chưa chốt — NV có thể rảnh nhiều ca, SM chọn 1 */}
             {isUnconfirmedReg && (
-              <div className="mb-2 p-1.5 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-between gap-2">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[10px] text-amber-700 font-semibold">Đăng ký rảnh:</div>
-                  <div className="text-xs font-extrabold text-slate-800">{shiftCode}</div>
+              <div className="mb-2 p-1.5 bg-amber-50 border border-amber-200 rounded-xl">
+                <div className="text-[11px] text-amber-800 font-semibold mb-1">
+                  {normalized.options.length > 1 ? `Nhân viên rảnh ${normalized.options.length} ca — chọn 1 ca để chốt:` : 'Đăng ký rảnh:'}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => selectShiftFromPicker(shiftCode)}
-                  className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black cursor-pointer shadow-2xs active:scale-95"
-                  title="Chốt ca này cho nhân viên (bật màu chính thức)"
-                >
-                  ✓ Chốt ca
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  {(normalized.options.length ? normalized.options : [shiftCode]).map(code => (
+                    <button
+                      key={code}
+                      type="button"
+                      onClick={() => selectShiftFromPicker(code)}
+                      className="min-h-9 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black cursor-pointer shadow-2xs active:scale-95"
+                      title={`Chốt ca ${code} cho nhân viên (bật màu chính thức)`}
+                    >
+                      ✓ Chốt {code}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 

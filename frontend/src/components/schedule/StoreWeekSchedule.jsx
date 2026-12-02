@@ -26,9 +26,9 @@ function Cell({ cell, store }) {
     <span
       className={`inline-block font-semibold tabular-nums leading-tight ${cell.confirmed ? '' : 'rounded border border-dashed border-slate-400 px-0.5 opacity-80'}`}
       style={{ color: shiftTextColor(cell.shift) }}
-      title={`${cell.shift}${cell.confirmed ? '' : ' · đăng ký, chưa chốt'}${elsewhere ? ` · hỗ trợ ${cell.covering_store}` : ''}`}
+      title={`${cell.options.length > 1 ? cell.options.join(', ') : cell.shift}${cell.confirmed ? '' : ' · đăng ký, chưa chốt'}${elsewhere ? ` · hỗ trợ ${cell.covering_store}` : ''}`}
     >
-      {cell.shift}{elsewhere ? '*' : ''}
+      {cell.options.length > 1 ? `${cell.shift}+${cell.options.length - 1}` : cell.shift}{elsewhere ? '*' : ''}
     </span>
   );
 }

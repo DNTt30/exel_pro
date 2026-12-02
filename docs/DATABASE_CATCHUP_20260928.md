@@ -8,7 +8,7 @@ Frontend đã được xác minh đang phục vụ tại `https://dntt30.github.
 
 ## File cần chạy
 
-Mở [sql_database_catchup_20260928.sql](sql_database_catchup_20260928.sql), copy **toàn bộ** vào [Supabase SQL Editor](https://supabase.com/dashboard/project/plitfdjzuealjxbylwxy/sql/new), chọn role `postgres` và chạy một lần. Không chạy riêng từng đoạn hoặc bỏ `BEGIN`/`COMMIT`.
+Mở [sql_database_catchup_20260928.sql](../scripts/fixtures/sql_database_catchup_20260928.sql) (đã chạy xong; file giữ lại làm dữ liệu test DB cục bộ), copy **toàn bộ** vào [Supabase SQL Editor](https://supabase.com/dashboard/project/plitfdjzuealjxbylwxy/sql/new), chọn role `postgres` và chạy một lần. Không chạy riêng từng đoạn hoặc bỏ `BEGIN`/`COMMIT`.
 
 Kết quả cuối phải là **`DATABASE_CATCHUP_OK`**. File có kiểm tra RPC, RLS, quyền OTP trước khi commit; lỗi ở bất kỳ đoạn nào sẽ rollback toàn bộ. Lock timeout 10 giây tránh chờ khóa bảng vô hạn; nếu timeout, chạy lại cả file vào lúc ít thao tác. Không xóa bảng nhân viên/lịch, không đổi mật khẩu Auth, không tự bật Jev auto-approval.
 
@@ -34,7 +34,7 @@ SQL Editor không tự ghi lịch sử Supabase CLI migrations. Không chạy `d
 
 ## Sau khi chạy
 
-1. Chạy [sql_database_catchup_checks.sql](sql_database_catchup_checks.sql), phải trả `DATABASE_CHECKS_OK`.
+1. Chạy [sql_database_catchup_checks.sql](../scripts/fixtures/sql_database_catchup_checks.sql), phải trả `DATABASE_CHECKS_OK`.
 2. Phát hành frontend tương ứng, tải lại trang và đăng nhập tài khoản kiểm thử NV/SM/admin.
 3. Thử lưu lịch; thử hai phiên sửa cùng ô để xác nhận lỗi xung đột; tuần đã trình/duyệt phải bị khóa. Kiểm tra SM không sửa cửa hàng ngoài quyền.
 4. Sau khi cấu hình email bên dưới, thử khôi phục bằng tài khoản kiểm thử có email đã xác minh; nhận mã → đổi mật khẩu → đăng nhập lại. Admin nhận OTP qua Telegram.

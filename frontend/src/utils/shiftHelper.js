@@ -9,7 +9,7 @@ import { SCHEDULE_RULES, DEFAULT_STAFFING_MATRIX, DECISION_RULES, WEEK_DAYS } fr
  * }
  */
 export function normalizeShift(val) {
-  if (!val) return { shift: '', covering_store: null, confirmed: false, isConfirmed: false, registered: false, isRegistered: false };
+  if (!val) return { shift: '', covering_store: null, confirmed: false, isConfirmed: false, registered: false, isRegistered: false, options: [] };
   
   let shiftStr = '';
   let covering_store = null;
@@ -58,8 +58,27 @@ export function normalizeShift(val) {
     confirmed,
     isConfirmed: confirmed,
     registered: isRegistered,
-    isRegistered
+    isRegistered,
+    // Đăng ký rảnh nhiều ca trong ngày (02/12/2026): NV chọn ≥1 ca, SM chốt 1 ca. Ca chính = options[0].
+    options: !confirmed && shiftStr && shiftStr !== 'off' ? shiftOptionsOf(val, shiftStr) : [],
   };
+}
+
+const ALIAS_CODE = { '1': '6-14', '2': '14-22', '3': '22-6', HC: '8-17' };
+function shiftOptionsOf(val, shiftStr) {
+  const raw = val && typeof val === 'object' && Array.isArray(val.options) ? val.options : [];
+  const list = [shiftStr, ...raw.map(o => String(o || '').trim()).map(o => ALIAS_CODE[o.toUpperCase()] || o)]
+    .filter(o => o && o.toLowerCase() !== 'off');
+  return [...new Set(list)];
+}
+
+/** Ô đăng ký rảnh (chưa chốt) cho các ca `codes` (ca đầu là ca ưu tiên). Một ca thì giữ dạng cũ (không có options). */
+export function registrationCell(codes) {
+  const list = [...new Set((codes || []).filter(c => c && c !== 'off'))];
+  if (!list.length) return '';
+  return list.length === 1
+    ? { shift: list[0], confirmed: false, registered: true }
+    : { shift: list[0], options: list, confirmed: false, registered: true };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { db } from './client';
+import { isAgentSandbox } from '../../lib/agentSandbox';
 
 function deadlineError(error) {
   if (error?.code === '42501') return new Error('Bạn không có quyền chỉnh hạn đăng ký cửa hàng này.');
@@ -7,6 +8,8 @@ function deadlineError(error) {
   return new Error('Chưa đồng bộ được hạn đăng ký. Kiểm tra kết nối và cập nhật database.', { cause: error });
 }
 export async function getRegistrationDeadline(storeId, weekDate) {
+  // Bản thử (chỉ dev, mode agent-sandbox): không có máy chủ → hạn đăng ký luôn mở.
+  if (isAgentSandbox) return { config: { enabled: false }, serverNow: new Date().toISOString(), defaultRevision: 0, weekRevision: 0 };
   const { data, error } = await db().rpc('get_registration_deadline', { p_store: storeId, p_week: weekDate });
   if (error) throw deadlineError(error);
   if (!data?.config || !data.serverNow) throw new Error('Máy chủ chưa trả về hạn đăng ký hợp lệ.');

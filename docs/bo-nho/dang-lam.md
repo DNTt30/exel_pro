@@ -35,4 +35,4 @@ Cập nhật lần cuối: `2026-11-01`
 
 - [x] **02/12/2026 — Dọn thư mục:** người dùng xác nhận đã chạy migration 20261101 + 20261201 lên Supabase (chưa tự kiểm chứng). Xóa `artifacts/` cũ (giữ `release/` backup schema, zip 17/10, `ui-ux/BAO_CAO_UIUX.md`), `legacy_sql_scripts/`, 6 file `docs/sql_*.sql` đã chạy. SQL cũ mà test DB cục bộ cần dời sang `scripts/fixtures/` (`legacy_sql/`, catchup). Giữ nguyên `supabase/migrations/`. Test DB cục bộ dừng ở migration 20260929 (cần extension `supabase_vault`, Postgres local không có) — hạn chế có sẵn.
 
-- [ ] **02/12/2026 — Đăng ký rảnh nhiều ca:** xong code + test (unit, e2e sandbox NV & SM); sửa luôn lỗi nút "✓ Chốt ca" không lưu khi chọn đúng ca đăng ký. Chưa thử trên Supabase thật, chưa commit. Quy tắc: [quy-tac-xep-lich](../../ghi-chu/quy-tac-xep-lich.md).
+- [ ] **02/12/2026 — Đăng ký rảnh nhiều ca:** xong code + test (unit, e2e sandbox NV & SM); sửa luôn lỗi nút "✓ Chốt ca" không lưu khi chọn đúng ca đăng ký. Chưa thử trên Supabase thật, đã commit `495e660b` (chưa push). Quy tắc: [quy-tac-xep-lich](../../ghi-chu/quy-tac-xep-lich.md).

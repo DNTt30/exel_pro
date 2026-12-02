@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Users, ShieldCheck, UserRoundPlus, RefreshCw, Pencil, Pause, Play, ArrowRight, Search, Info, Sparkles, Building2, CheckCircle2 } from 'lucide-react';
+import { Users, ShieldCheck, UserRoundPlus, RefreshCw, Pencil, Pause, Play, ArrowRight, Search, Info, Sparkles, CheckCircle2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { canConfigureWorkspace } from '../../utils/workspaceBranding';
 import { ROLE_GROUPS, workspaceRoleSchema, customRoleName } from '../../utils/workspaceRoles';

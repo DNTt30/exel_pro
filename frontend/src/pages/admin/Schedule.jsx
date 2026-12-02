@@ -1,23 +1,26 @@
+import { SHIFTS } from '../../data/initialData';
 import Button from '../../components/ui/Button';
 import React, { useState, useMemo, useCallback, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { useGroupedEmployees } from '../../hooks/useGroupedEmployees';
 
-import { WEEK_DAYS, getPayrollCycleDates, getPayrollCycleFromWeek, getStaffingMatrix, listNearbyWeeks } from '../../data/constants';
+import { WEEK_DAYS, getPayrollCycleDates, getPayrollCycleFromWeek, buildStaffingByDay } from '../../data/constants';
 import {
   Download, Printer, Copy, Upload, Sparkles, Bot, Users, Clock,
   UserPlus, ArrowRightLeft, RefreshCw, ShieldAlert, ShieldCheck,
   AlertTriangle, ZoomIn, ZoomOut, Maximize2, AlertCircle,
-  CheckCircle2, FileText, ChevronLeft, ChevronRight, ChevronUp, ChevronDown
+  CheckCircle2, FileText, ChevronUp, ChevronDown
 } from 'lucide-react';
 import Toolbar from '../../components/Toolbar';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { exportScheduleToExcel } from '../../utils/excelExport';
 import { exportScheduleToPDF } from '../../utils/pdfExport';
-import { normalizeShift, getShiftHours, calculateStaffingGap } from '../../utils/shiftHelper';
+import { normalizeShift, getShiftHours } from '../../utils/shiftHelper';
+import { hourlyCoverageGaps } from '../../utils/hourlyCoverage';
 import { isOpsManager, canPickStore } from '../../lib/authSession';
 import { visibleDeptIds } from '../../utils/dataScope';
+import { belongsToStore } from '../../utils/employeeSupport';
 import WeekFlowBar from '../../components/WeekFlowBar';
 import StoreHoursBudget from '../../components/schedule/StoreHoursBudget';
 import { storeHoursLimit } from '../../utils/storeHours';
@@ -48,7 +51,7 @@ import { toast } from '../../components/ui/toastStore';
 const EMPTY_SCHED = {};
 
 export default function Schedule() {
-  const { employees, stores, schedule, updateShift, currentWeek, setCurrentWeek, user, shiftSwaps, ensureWeeksLoaded, scheduleWeeks, syncStatus } = useStore(useShallow((s) => ({ employees: s.employees, stores: s.stores, schedule: s.schedule, updateShift: s.updateShift, currentWeek: s.currentWeek, setCurrentWeek: s.setCurrentWeek, user: s.user, shiftSwaps: s.shiftSwaps, ensureWeeksLoaded: s.ensureWeeksLoaded, scheduleWeeks: s.scheduleWeeks, syncStatus: s.syncStatus })));
+  const { employees, stores, schedule, updateShift, currentWeek, user, shiftSwaps, ensureWeeksLoaded, scheduleWeeks, syncStatus } = useStore(useShallow((s) => ({ employees: s.employees, stores: s.stores, schedule: s.schedule, updateShift: s.updateShift, currentWeek: s.currentWeek, user: s.user, shiftSwaps: s.shiftSwaps, ensureWeeksLoaded: s.ensureWeeksLoaded, scheduleWeeks: s.scheduleWeeks, syncStatus: s.syncStatus })));
   const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -64,7 +67,7 @@ export default function Schedule() {
   const weekLocked = isWeekLocked((scheduleWeeks || {})[weekRecordKey(flowStore === 'ALL' ? '' : flowStore, currentWeek)]?.status);
   const canEditGrid = isManager && !weekLocked;
   const [filterRole, setFilterRole] = useState('ALL');
-  const [compactTopPanels, setCompactTopPanels] = useState(false);
+  const [compactTopPanels, setCompactTopPanels] = useState(true);
 
   const [showAddEmp, setShowAddEmp] = useState(false);
   const [showAddStore, setShowAddStore] = useState(false);
@@ -79,35 +82,7 @@ export default function Schedule() {
   const [isCopying, setIsCopying] = useState(false);
   const [copyPlan, setCopyPlan] = useState(null);
 
-  const handlePrevWeek = useCallback(() => {
-    const parts = currentWeek.split('-').map(Number);
-    const d = new Date(parts[0], parts[1] - 1, parts[2]);
-    d.setDate(d.getDate() - 7);
-    const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    setCurrentWeek(wKey);
-  }, [currentWeek, setCurrentWeek]);
 
-  const handleNextWeek = useCallback(() => {
-    const parts = currentWeek.split('-').map(Number);
-    const d = new Date(parts[0], parts[1] - 1, parts[2]);
-    d.setDate(d.getDate() + 7);
-    const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    setCurrentWeek(wKey);
-  }, [currentWeek, setCurrentWeek]);
-
-  const weekOptions = useMemo(() => {
-    const list = listNearbyWeeks();
-    if (!list.some(item => item.key === currentWeek)) {
-      const parts = currentWeek.split('-');
-      if (parts.length === 3) {
-        const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-        d.setHours(0, 0, 0, 0);
-        list.push({ key: currentWeek, offset: null, startDate: d, endDate: new Date(d.getTime() + 6 * 86400000), tag: 'Tuần đã chọn' });
-        list.sort((a, b) => a.startDate - b.startDate);
-      }
-    }
-    return list;
-  }, [currentWeek]);
 
   // Quản lý phóng to / thu nhỏ bảng lịch (Table Zoom & Fit to Screen)
   const [tableZoom, setTableZoom] = useState(() => {
@@ -261,7 +236,7 @@ export default function Schedule() {
     curSun.setDate(curSun.getDate() + 6);
     const curRange = `${String(parts[2]).padStart(2, '0')}/${String(parts[1]).padStart(2, '0')} → ${String(curSun.getDate()).padStart(2, '0')}/${String(curSun.getMonth() + 1).padStart(2, '0')}`;
 
-    if (weekLocked) return toast.error('Tuần đang chờ duyệt hoặc đã duyệt — không copy đè.');
+    if (weekLocked) return toast.error('Lịch tuần đã chốt — bấm "Mở lại để sửa" trước khi chép tuần.');
 
     setCopyPlan({
       prevWeekKey,
@@ -286,9 +261,9 @@ export default function Schedule() {
         return toast.error(`Tuần trước (${prevRange}) chưa có lịch làm việc nào để sao chép!`);
       }
 
-      let targetEmps = employees;
+      let targetEmps = employees.filter(e => e.isActive !== false && e.is_active !== false);
       if (filterDept && filterDept !== 'ALL') {
-        targetEmps = targetEmps.filter(e => e.dept === filterDept);
+        targetEmps = targetEmps.filter(e => belongsToStore(e.dept, filterDept));
       }
 
       const destSched = { ...(schedule[currentWeek] || {}) };
@@ -296,9 +271,26 @@ export default function Schedule() {
 
       const bulkUpdates = {};
       for (const emp of targetEmps) {
-        if (sourceSched[emp.id]) {
-          destSched[emp.id] = { ...sourceSched[emp.id] };
-          bulkUpdates[emp.id] = destSched[emp.id];
+        const srcRow = sourceSched[emp.id];
+        if (!srcRow) continue;
+        const prevDest = destSched[emp.id] || {};
+        const nextRow = { ...prevDest };
+        let hasCopiedCell = false;
+
+        for (const dayKey of WEEK_DAYS) {
+          const parsedSrc = normalizeShift(srcRow[dayKey]);
+          // Không sao chép ca đăng ký chưa duyệt (confirmed=false) hoặc ca đi chi viện cửa hàng khác của tuần cũ
+          if (!parsedSrc.shift || parsedSrc.confirmed === false || parsedSrc.covering_store) continue;
+          // Nếu tuần mới đã có ca đăng ký của nhân viên mà tuần cũ ngày đó là OFF, ưu tiên giữ đăng ký mới của nhân viên
+          const parsedDest = normalizeShift(prevDest[dayKey]);
+          if (parsedSrc.shift === 'off' && parsedDest.shift && parsedDest.shift !== 'off') continue;
+          nextRow[dayKey] = parsedSrc.shift;
+          hasCopiedCell = true;
+        }
+
+        if (hasCopiedCell) {
+          destSched[emp.id] = nextRow;
+          bulkUpdates[emp.id] = nextRow;
           copiedCount++;
         }
       }
@@ -338,24 +330,18 @@ export default function Schedule() {
     }
   }, [employees, schedule, currentWeek]);
 
-  // Phase 4.5: Tính toán thiếu ca định biên theo từng ngày để hiển thị trực tiếp trên tiêu đề cột
+  // Phase 4.5: Cảnh báo GIỜ NÀO còn thiếu người (02/12/2026) — tính theo giờ phủ của mọi ca đã xếp so với định biên.
+  // Chỉ tính khi xem 1 cửa hàng; "Tất cả cửa hàng" với nhiều cửa hàng thì không gộp (dễ hiểu sai).
+  const coverageStoreId = useMemo(() => {
+    if (filterDept && filterDept !== 'ALL') return filterDept;
+    const ids = visibleDeptIds(user, stores);
+    return ids.length === 1 ? ids[0] : null;
+  }, [filterDept, user, stores]);
   const dailyStaffingDeficits = useMemo(() => {
-    if (viewMode !== 'week') return {};
-    const targetStoreId = filterDept && filterDept !== 'ALL' ? filterDept : (user?.dept || stores[0]?.id || 'VN0485');
-    const store = stores.find(s => s.id === targetStoreId) || { id: targetStoreId, staffing: null };
-    const map = {};
-    WEEK_DAYS.forEach(dayKey => {
-      const matrix = getStaffingMatrix(store, dayKey);
-      const gap = calculateStaffingGap(employees, weekSchedule, dayKey, targetStoreId, matrix);
-      const deficitShifts = Object.entries(gap)
-        .filter(([_, data]) => data.gap < 0)
-        .map(([code, data]) => ({ code, gap: data.gap, required: data.required, actual: data.total }));
-      if (deficitShifts.length > 0) {
-        map[dayKey] = deficitShifts;
-      }
-    });
-    return map;
-  }, [viewMode, filterDept, user?.dept, stores, employees, weekSchedule]);
+    if (viewMode !== 'week' || !coverageStoreId) return {};
+    const store = stores.find(s => s.id === coverageStoreId) || { id: coverageStoreId, staffing: null };
+    return hourlyCoverageGaps(employees, weekSchedule, coverageStoreId, buildStaffingByDay(store));
+  }, [viewMode, coverageStoreId, stores, employees, weekSchedule]);
 
   // Tổng hợp chỉ số KPI (chỉ tính ca đã chốt tương đồng với Quỹ giờ tuần & cột Tổng giờ)
   const summaryMetrics = useMemo(() => {
@@ -500,287 +486,214 @@ export default function Schedule() {
         <ConflictPanel findings={conflictFindings} />
       </div>
 
-      {/* 3. Balanced KPI Overview Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3 print:hidden px-2">
-        {/* Card 1: Tổng nhân sự */}
-        <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between gap-2 hover:border-blue-200 transition-all">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center flex-shrink-0">
-              <Users size={17} className="text-blue-600" />
+      {/* 3. Tinh gọn: Thanh trạng thái nhanh (Quick KPI Strip) & Thanh thao tác (Quick Action Bar) */}
+      <div className="print:hidden px-2 space-y-2">
+        {/* KPI Strip: Hiển thị súc tích số liệu cốt lõi, loại bỏ các chữ giải thích dài dòng */}
+        <div className="bg-white p-2.5 rounded-xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+            {/* Nhân sự */}
+            <div className="flex items-center gap-2">
+              <span className="p-1 rounded-md bg-blue-50 text-blue-600"><Users size={15} /></span>
+              <span className="text-slate-500 font-medium">Nhân sự:</span>
+              <span className="font-mono font-black text-slate-800 text-sm">{summaryMetrics.totalEmps}</span>
+              <span className="text-[11px] text-slate-400 font-semibold">({summaryMetrics.totalFT} FT · {summaryMetrics.totalPT} PT)</span>
             </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-slate-500 truncate">Nhân sự ca trực</div>
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-base sm:text-lg font-black font-mono text-slate-900">{summaryMetrics.totalEmps}</span>
-                <span className="text-[11px] text-slate-400 font-bold">({summaryMetrics.totalFT} FT • {summaryMetrics.totalPT} PT)</span>
-              </div>
-            </div>
-          </div>
-        </div>
 
-        {/* Card 2: Tổng giờ */}
-        <div className="bg-white p-2.5 sm:p-3 rounded-2xl border border-slate-200/80 shadow-2xs flex items-center justify-between gap-2 hover:border-emerald-200 transition-all">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center flex-shrink-0">
-              <Clock size={17} className="text-emerald-600" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-slate-500 truncate">Tổng giờ phân ca</div>
-              <div className="flex items-baseline gap-1.5 flex-wrap">
-                <div className="flex items-baseline gap-1">
-                  <span className="text-base sm:text-lg font-black font-mono text-emerald-700">{summaryMetrics.totalHours}</span>
-                  <span className="text-xs font-bold text-emerald-600">giờ</span>
-                </div>
-                {summaryMetrics.pendingRegHours > 0 && (
-                  <span
-                    className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md"
-                    title="Số giờ nhân viên đã đăng ký (ô viền nét đứt) nhưng chưa được quản lý chốt phân ca"
-                  >
-                    +{summaryMetrics.pendingRegHours}h ĐK chờ chốt
-                  </span>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+            <div className="hidden sm:block h-3.5 w-px bg-slate-200" />
 
-        {/* Card 3: Part-Time Vượt Giờ */}
-        <div
-          onClick={() => setShowPTOvertime(true)}
-          className={`bg-white p-2.5 sm:p-3 rounded-2xl border shadow-2xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
-            summaryMetrics.ptOver91Count > 0
-              ? 'border-rose-200 hover:border-rose-300 hover:bg-rose-50/40'
-              : 'border-slate-200/80 hover:border-slate-300'
-          }`}
-          title="Click để xem chi tiết danh sách Part-time"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
-              summaryMetrics.ptOver91Count > 0 ? 'bg-rose-50 border border-rose-100' : 'bg-slate-50 border border-slate-100'
-            }`}>
-              {summaryMetrics.ptOver91Count > 0 ? (
-                <AlertCircle size={17} className="text-rose-600 animate-pulse" />
-              ) : (
-                <CheckCircle2 size={17} className="text-emerald-600" />
+            {/* Tổng giờ */}
+            <div className="flex items-center gap-2">
+              <span className="p-1 rounded-md bg-emerald-50 text-emerald-600"><Clock size={15} /></span>
+              <span className="text-slate-500 font-medium">Phân ca:</span>
+              <span className="font-mono font-black text-emerald-700 text-sm">{summaryMetrics.totalHours}h</span>
+              {summaryMetrics.pendingRegHours > 0 && (
+                <span
+                  className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded-md"
+                  title="Giờ nhân viên đăng ký chờ chốt"
+                >
+                  +{summaryMetrics.pendingRegHours}h chờ duyệt
+                </span>
               )}
             </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-slate-500 truncate">Part-time định mức</div>
-              <div className="flex items-center gap-1.5">
-                {summaryMetrics.ptOver91Count > 0 ? (
-                  <>
-                    <span className="text-base sm:text-lg font-black font-mono text-rose-700">{summaryMetrics.ptOver91Count}</span>
-                    <span className="text-[10px] font-bold text-rose-600 truncate">vượt {viewMode === 'month' ? '91h' : '23h'}</span>
-                  </>
-                ) : (
-                  <span className="text-xs font-bold text-emerald-700">Đạt chuẩn (0 vượt)</span>
-                )}
-              </div>
-            </div>
-          </div>
-          <span className="text-[10px] font-bold text-slate-400 group-hover:text-slate-600">↗</span>
-        </div>
 
-        {/* Card 4: Radar Ca Trực & An Ninh */}
-        <div
-          onClick={() => setShowRadarModal(true)}
-          className={`bg-white p-2.5 sm:p-3 rounded-2xl border shadow-2xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
-            radarResults.hasCritical
-              ? 'border-rose-200 hover:border-rose-300 hover:bg-rose-50/40'
-              : radarResults.warningCount > 0
-                ? 'border-amber-200 hover:border-amber-300 hover:bg-amber-50/40'
-                : 'border-slate-200/80 hover:border-emerald-200'
-          }`}
-          title="Bấm để xem Radar kiểm tra an ninh & định biên ca trực"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-8 h-8 sm:w-9 sm:h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${
-              radarResults.hasCritical
-                ? 'bg-rose-50 border border-rose-100'
-                : radarResults.warningCount > 0
-                  ? 'bg-amber-50 border border-amber-100'
-                  : 'bg-emerald-50 border border-emerald-100'
-            }`}>
+            <div className="hidden sm:block h-3.5 w-px bg-slate-200" />
+
+            {/* Radar an ninh ca trực */}
+            <button
+              type="button"
+              onClick={() => setShowRadarModal(true)}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold text-[11px] transition-all cursor-pointer ${
+                radarResults.hasCritical
+                  ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                  : radarResults.warningCount > 0
+                    ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+              }`}
+              title="Bấm để kiểm tra radar an ninh & định biên ca"
+            >
               {radarResults.hasCritical ? (
-                <ShieldAlert size={17} className="text-rose-600 animate-pulse" />
+                <ShieldAlert size={14} className="text-rose-600 animate-pulse" />
               ) : radarResults.warningCount > 0 ? (
-                <AlertTriangle size={17} className="text-amber-600" />
+                <AlertTriangle size={14} className="text-amber-600" />
               ) : (
-                <ShieldCheck size={17} className="text-emerald-600" />
+                <ShieldCheck size={14} className="text-emerald-600" />
               )}
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11px] font-semibold text-slate-500 truncate">Radar an ninh ca trực</div>
-              <div className="flex items-center gap-1.5">
-                {radarResults.hasCritical ? (
-                  <span className="text-xs font-black text-rose-700 truncate">{radarResults.criticalCount} ca đêm rủi ro</span>
-                ) : radarResults.warningCount > 0 ? (
-                  <span className="text-xs font-bold text-amber-700 truncate">{radarResults.warningCount} ca cần lưu ý</span>
-                ) : (
-                  <span className="text-xs font-bold text-emerald-700">0 rủi ro (An toàn)</span>
-                )}
-              </div>
-            </div>
+              <span>
+                {radarResults.hasCritical
+                  ? `${radarResults.criticalCount} ca đêm rủi ro`
+                  : radarResults.warningCount > 0
+                    ? `${radarResults.warningCount} ca cần lưu ý`
+                    : 'Ca trực an toàn'}
+              </span>
+              <span className="text-slate-400 font-normal">↗</span>
+            </button>
           </div>
-          <span className="text-[10px] font-bold text-slate-400">↗</span>
+
+          {/* Toggle mở phân tích chi tiết nếu SM cần xem sâu */}
+          <button
+            type="button"
+            onClick={() => setCompactTopPanels(v => !v)}
+            className="text-[11px] font-bold text-slate-500 hover:text-blue-700 inline-flex items-center gap-1 cursor-pointer transition-colors"
+          >
+            {compactTopPanels ? <ChevronDown size={13} /> : <ChevronUp size={13} />}
+            <span>{compactTopPanels ? 'Hiện phân tích sâu' : 'Thu gọn phân tích'}</span>
+          </button>
+        </div>
+
+        {/* Action Bar: Thanh công cụ ngang tinh gọn, gom toàn bộ thao tác vào 1 dòng trực quan */}
+        <div className="bg-white p-2 rounded-xl border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-2">
+          {/* Nhóm Xếp ca cốt lõi */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              type="button"
+              variant="primary"
+              onClick={() => setShowAIScheduler(true)}
+              className="text-xs py-1.5 px-3 font-bold"
+              title="Chọn ca nhân viên đã đăng ký và kiểm tra khung giờ thiếu người"
+              data-testid="open-scheduler"
+            >
+              <Sparkles size={13} className="shrink-0" />
+              <span>Gợi ý xếp lịch</span>
+            </Button>
+
+            <button
+              type="button"
+              onClick={() => setShowSwapList(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Xem và duyệt các yêu cầu đổi ca"
+            >
+              <RefreshCw size={13} className="text-slate-500 shrink-0" />
+              <span>Đổi ca</span>
+              {pendingManagerSwapsCount > 0 && (
+                <span className="px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[10px] font-black">
+                  {pendingManagerSwapsCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleCopyPreviousWeek}
+              disabled={isCopying || weekLocked}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs disabled:opacity-40 cursor-pointer active:scale-95"
+              title="Sao chép toàn bộ ca từ tuần trước sang tuần này"
+            >
+              <Copy size={13} className="text-slate-500 shrink-0" />
+              <span>{isCopying ? 'Đang chép...' : 'Chép tuần trước'}</span>
+            </button>
+
+            <div className="hidden sm:block h-4 w-px bg-slate-200 mx-0.5" />
+
+            {/* Nhóm Điều phối */}
+            <button
+              type="button"
+              onClick={() => setShowTransfer(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white hover:bg-orange-50 text-slate-700 hover:text-orange-700 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Điều chuyển / Mượn nhân sự giữa các cửa hàng"
+            >
+              <ArrowRightLeft size={13} className="text-orange-600 shrink-0" />
+              <span>Chi viện</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowAddEmp(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Thêm nhân viên mới"
+            >
+              <UserPlus size={13} className="text-blue-600 shrink-0" />
+              <span>Thêm NV</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowDeadlineModal(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Thiết lập hạn nộp lịch tuần cho nhân viên"
+            >
+              <Clock size={13} className="text-indigo-600 shrink-0" />
+              <span>Hạn nộp</span>
+            </button>
+          </div>
+
+          {/* Nhóm Xuất file & Tiện ích */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowAICopilot(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Mở trợ lý AI"
+            >
+              <Bot size={13} className="shrink-0" />
+              <span>Trợ lý AI</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowImportSchedule(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-amber-50 text-amber-800 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Nhập lịch từ file Excel"
+            >
+              <Upload size={13} className="text-amber-600 shrink-0" />
+              <span>Nhập Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Xuất file Excel"
+            >
+              <Download size={13} className="shrink-0" />
+              <span>Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => exportScheduleToPDF(currentWeek, allVisibleEmployees, schedule[currentWeek] || {}, filterDept)}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="Xuất file PDF"
+            >
+              <FileText size={13} className="shrink-0" />
+              <span>PDF</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
+              title="In bảng lịch"
+            >
+              <Printer size={13} className="text-slate-600 shrink-0" />
+              <span>In</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* 3.1 Symmetrical Action Center */}
-      <div className="bg-white/95 backdrop-blur-md p-2.5 sm:p-3 rounded-2xl border border-slate-200/80 shadow-xs print:hidden mx-2">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-stretch">
-
-          {/* Group 1: Nhân sự & Điều động */}
-          <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/70 flex flex-col justify-between gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                <Users size={13} className="text-blue-600" />
-                Nhân sự & Điều phối
-              </span>
-              <span className="text-[10px] font-semibold text-slate-400">3 thao tác</span>
-            </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowAddEmp(true)}
-                className="flex items-center justify-center gap-1.5 px-2 py-1.5 bg-white hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200/80 hover:border-blue-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                title="Thêm nhân viên mới"
-              >
-                <UserPlus size={14} className="text-blue-600 flex-shrink-0" />
-                <span>Thêm NV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowTransfer(true)}
-                className="flex items-center justify-center gap-1.5 px-2 py-1.5 bg-white hover:bg-orange-50 text-slate-700 hover:text-orange-700 border border-slate-200/80 hover:border-orange-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                title="Điều chuyển / Mượn nhân sự giữa các cửa hàng"
-              >
-                <ArrowRightLeft size={14} className="text-orange-600 flex-shrink-0" />
-                <span>Chi viện</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowDeadlineModal(true)}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200/80 hover:border-indigo-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                title="Thiết lập hạn nộp lịch tuần cho nhân viên"
-              >
-                <Clock size={14} className="text-indigo-600 flex-shrink-0" />
-                <span>Hạn nộp</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Group 2: Xếp lịch & xử lý ca */}
-          <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/70 flex flex-col justify-between gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                <Sparkles size={13} className="text-indigo-600" />
-                Xếp lịch & xử lý ca
-              </span>
-              <span className="text-[10px] font-semibold text-slate-400">4 tính năng</span>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              <Button
-                type="button"
-                variant="primary" onClick={() => setShowAIScheduler(true)}
-                className="text-xs"
-                title="Chọn ca nhân viên đã đăng ký và kiểm tra khung giờ thiếu người"
-                data-testid="open-scheduler"
-              >
-                <Sparkles size={13} className="shrink-0" />
-                <span>Gợi ý xếp lịch</span>
-              </Button>
-              <Button
-                type="button"
-                onClick={() => setShowAICopilot(true)}
-                className="text-xs"
-                title="Mở trợ lý AI giải đáp thắc mắc và phân tích tình hình nhân sự"
-              >
-                <Bot size={13} className="shrink-0" />
-                <span>Trợ lý AI</span>
-              </Button>
-              <Button
-                type="button"
-                onClick={() => setShowSwapList(true)}
-                className="text-xs"
-                title="Xem và duyệt các yêu cầu đổi ca"
-              >
-                <RefreshCw size={13} className="shrink-0" />
-                <span>Đổi ca</span>
-                {pendingManagerSwapsCount > 0 && (
-                  <span className="ml-1 px-1.5 py-0.2 bg-rose-500 text-white rounded-full text-[10px] font-black">
-                    {pendingManagerSwapsCount}
-                  </span>
-                )}
-              </Button>
-              <Button
-                type="button"
-                onClick={handleCopyPreviousWeek}
-                disabled={isCopying || weekLocked}
-                className="text-xs"
-                title="Sao chép toàn bộ ca làm việc từ tuần trước sang tuần này"
-              >
-                <Copy size={13} className="shrink-0" />
-                <span className="truncate">{isCopying ? 'Đang chép...' : 'Chép tuần'}</span>
-              </Button>
-            </div>
-          </div>
-
-          {/* Group 3: Dữ liệu & Xuất bản */}
-          <div className="bg-slate-50/70 p-2 rounded-xl border border-slate-200/70 flex flex-col justify-between gap-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-extrabold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
-                <Download size={13} className="text-emerald-600" />
-                Dữ liệu & Xuất bản
-              </span>
-              <span className="text-[10px] font-semibold text-slate-400">Nhập / Xuất / In</span>
-            </div>
-            <div className="grid grid-cols-4 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setShowImportSchedule(true)}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 bg-white text-amber-800 hover:bg-amber-50 border border-slate-200/80 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                title="Nhập lịch từ file Excel"
-              >
-                <Upload size={14} className="text-amber-600 flex-shrink-0" />
-                <span className="hidden sm:inline">Nhập</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs cursor-pointer active:scale-95"
-                title="Xuất file Excel chuẩn"
-              >
-                <Download size={13} className="flex-shrink-0" />
-                <span>Excel</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => exportScheduleToPDF(currentWeek, allVisibleEmployees, schedule[currentWeek] || {}, filterDept)}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 bg-white text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                title="Xuất file PDF để in"
-              >
-                <FileText size={13} className="flex-shrink-0" />
-                <span>PDF</span>
-              </button>
-              <button
-                type="button"
-                onClick={handlePrint}
-                className="flex items-center justify-center gap-1 px-2 py-1.5 bg-white text-slate-700 hover:bg-slate-100 border border-slate-200/80 rounded-lg text-xs font-bold transition-all shadow-2xs cursor-pointer active:scale-95"
-                title="In bảng lịch (Print)"
-              >
-                <Printer size={14} className="text-slate-600 flex-shrink-0" />
-                <span className="hidden sm:inline">In</span>
-              </button>
-            </div>
-          </div>
-
-        </div>
-      </div>
-
-      {/* 3.5 Staffing Gap Analysis Widget (Có thể thu gọn 1 chạm để đẩy Bảng lịch lên cao) */}
+      {/* 3.5 Bảng phân tích chi tiết (chỉ bung ra khi SM bấm 'Hiện phân tích sâu') */}
       {!compactTopPanels && (
-        <div className="space-y-2.5 px-2 print:hidden">
+        <div className="space-y-2.5 px-2 print:hidden animate-in fade-in duration-200">
           <ScheduleQualityPanel employees={employees} week={currentWeek} storeId={filterDept} />
           {isManager && <ShiftAnalyticsBoard employees={employees} stores={stores} user={user} storeId={filterDept} currentWeek={currentWeek} />}
           <StaffingGapTable
@@ -788,16 +701,6 @@ export default function Schedule() {
             weekSchedule={weekSchedule}
             filterDept={filterDept}
           />
-          <details className="bg-blue-50/60 px-3.5 py-2 rounded-xl border border-blue-100 text-[11px] text-blue-900">
-            <summary className="font-bold flex items-center gap-1.5 cursor-pointer select-none">
-              <Sparkles size={13} className="text-blue-600" />
-              <span>QUY TẮC & TRẠNG THÁI XẾP LỊCH (Bấm để xem)</span>
-            </summary>
-            <ul className="list-disc list-inside space-y-1 ml-1 mt-1.5 opacity-90 text-[10.5px]">
-              <li><strong>Nhận diện màu ca trực trực quan:</strong> Ca sáng (Xanh lá), Ca chiều (Xanh biển), Ca đêm (Đỏ), Ca HC (Tím), Ca 4h (Xanh nhạt), OFF (Xám).</li>
-              <li><strong>Gợi ý xếp lịch:</strong> Chỉ chọn đúng ca nhân viên đã đăng ký, giữ ca đã chốt và ngày OFF. Báo thiếu/dư người theo ngày; nghỉ giữa ca ít nhất 12 giờ, tối đa 3 đêm liên tiếp.</li>
-            </ul>
-          </details>
         </div>
       )}
 
@@ -807,32 +710,14 @@ export default function Schedule() {
         {/* Shift Color Legend & Inline Week Navigator + Table Controls Bar */}
         <div className="bg-slate-50/95 px-3 sm:px-4 py-2.5 border-b border-slate-200 flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 text-xs print:hidden">
 
-          {/* Shift Color Legend Chips */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pb-0.5 flex-nowrap sm:flex-wrap">
-            <span className="font-extrabold text-slate-700 text-[11px] uppercase tracking-wider mr-1 flex-shrink-0">
-              🎨 Bảng màu:
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-[#14532d] bg-[#bbf7d0] shadow-2xs flex-shrink-0">
-              6-14 (Sáng)
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-[#1e3a8a] bg-[#bfdbfe] shadow-2xs flex-shrink-0">
-              14-22 (Chiều)
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-[#312e81] bg-[#c7d2fe] shadow-2xs flex-shrink-0">
-              22-6 (Đêm)
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-[#4c1d95] bg-[#ddd6fe] shadow-2xs flex-shrink-0">
-              8-17 (HC)
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-[#134e4a] bg-[#99f6e4] shadow-2xs flex-shrink-0">
-              Ca 4h
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-slate-600 bg-slate-200 border border-slate-300 flex-shrink-0">
-              OFF
-            </span>
-            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold text-[#78350f] bg-[#fde68a] shadow-2xs flex-shrink-0">
-              Chi viện
-            </span>
+          {/* Shift Color Legend: Chú thích màu tinh gọn dạng dot nhỏ */}
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 max-w-full pb-0.5 text-[11px] text-slate-600 font-medium">
+            <span className="font-bold text-slate-700 flex items-center gap-1">🎨 Ca:</span>
+            {/* Màu lấy trực tiếp từ SHIFTS để chú thích luôn khớp màu ô ca */}
+            {[['6-14', 'Sáng (6-14)'], ['14-22', 'Chiều (14-22)'], ['22-6', 'Đêm (22-6)'], ['HC', 'HC (8-17)'], ['6-10', '4h'], ['off', 'OFF']].map(([code, text]) => (
+              <span key={code} className="inline-flex items-center gap-1 whitespace-nowrap"><span className="w-2.5 h-2.5 rounded-full border border-slate-300 shadow-2xs" style={{ backgroundColor: SHIFTS[code]?.bg }}></span> {text}</span>
+            ))}
+            <span className="inline-flex items-center gap-1 whitespace-nowrap"><span className="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-2xs"></span> Chi viện</span>
           </div>
 
           {/* Inline Week Switcher + View Mode Toggle + Table Zoom Controls */}
@@ -855,44 +740,6 @@ export default function Schedule() {
                   <AlertCircle size={12} /> Lưu thất bại
                 </span>
               )}
-            </div>
-
-            {/* Điều hướng Tuần ngay trên đầu Bảng lịch — không cần cuộn lên trên */}
-            <div className="flex items-center gap-1 bg-white p-0.5 rounded-xl border border-blue-200 shadow-2xs">
-              <button
-                type="button"
-                onClick={handlePrevWeek}
-                className="p-1.5 hover:bg-blue-50 rounded-lg text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
-                title="Xem tuần trước"
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <select
-                aria-label="Chọn nhanh tuần ngay tại bảng lịch"
-                value={currentWeek}
-                onChange={e => setCurrentWeek(e.target.value)}
-                className="bg-transparent text-blue-700 font-bold text-xs px-1.5 py-1 outline-none cursor-pointer"
-              >
-                {weekOptions.map(item => {
-                  const wStart = item.startDate;
-                  const wEnd = item.endDate || new Date(wStart.getTime() + 6 * 86400000);
-                  const startStr = `${wStart.getDate().toString().padStart(2, '0')}/${(wStart.getMonth() + 1).toString().padStart(2, '0')}`;
-                  const endStr = `${wEnd.getDate().toString().padStart(2, '0')}/${(wEnd.getMonth() + 1).toString().padStart(2, '0')}`;
-                  return (
-                    <option key={item.key} value={item.key}>
-                      {item.tag} ({startStr} → {endStr})
-                    </option>
-                  );
-                })}
-              </select>
-              <button
-                type="button"
-                onClick={handleNextWeek}
-                className="p-1.5 hover:bg-blue-50 rounded-lg text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
-                title="Xem tuần sau"
-              >
-                <ChevronRight size={14} />
-              </button>
             </div>
 
             {/* View Mode: Tuần vs Tháng */}
@@ -983,9 +830,9 @@ export default function Schedule() {
             <thead>
               <tr className="bg-slate-100 border-b border-slate-300 text-slate-700 h-9">
                 <th className="hidden sm:table-cell min-w-[48px] w-[48px] max-w-[48px] text-center font-bold text-slate-600 text-xs sticky left-0 z-20 bg-slate-100 border-r border-slate-300">STT</th>
-                <th className="hidden md:table-cell min-w-[96px] w-[96px] max-w-[96px] text-center font-bold text-slate-600 text-xs sticky left-[48px] z-20 bg-slate-100 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">Mã NV</th>
-                <th className="min-w-[125px] sm:min-w-[150px] md:min-w-[192px] w-[125px] sm:w-[150px] md:w-[192px] max-w-[125px] sm:max-w-[150px] md:max-w-[192px] text-left font-bold text-slate-800 text-xs sticky left-0 sm:left-[48px] md:left-[144px] z-20 bg-slate-100 border-r border-slate-300 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] pl-2">Họ và Tên</th>
-                <th className="hidden md:table-cell min-w-[96px] w-[96px] max-w-[96px] text-center font-bold text-slate-600 text-xs sticky z-20 bg-slate-100 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]" style={{ left: '336px' }}>Vị trí</th>
+                <th className="hidden lg:table-cell min-w-[96px] w-[96px] max-w-[96px] text-center font-bold text-slate-600 text-xs sticky left-[48px] z-20 bg-slate-100 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">Mã NV</th>
+                <th className="min-w-[125px] sm:min-w-[150px] md:min-w-[192px] w-[125px] sm:w-[150px] md:w-[192px] max-w-[125px] sm:max-w-[150px] md:max-w-[192px] text-left font-bold text-slate-800 text-xs sticky left-0 sm:left-[48px] lg:left-[144px] z-20 bg-slate-100 border-r border-slate-300 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] pl-2">Họ và Tên</th>
+                <th className="hidden lg:table-cell min-w-[96px] w-[96px] max-w-[96px] text-center font-bold text-slate-600 text-xs sticky z-20 bg-slate-100 border-r border-slate-300 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]" style={{ left: '336px' }}>Vị trí</th>
 
                 {/* Dynamic Day Headers */}
                 {activeDays.map((day, idx) => {
@@ -1023,7 +870,7 @@ export default function Schedule() {
                           ? 'bg-blue-200/90 text-blue-950 font-black ring-1 ring-blue-500'
                           : (isSunday ? 'bg-orange-50/80 text-orange-950' : 'bg-slate-200 text-slate-700')
                       }`}
-                      title={`${dayLabel} ngày ${dateStr}${hasDeficit ? ` · Đang thiếu ${dayDeficits.length} ca: ${dayDeficits.map(d => `Ca ${d.code} (cần ${d.required}, có ${d.actual})`).join(', ')}` : ''}`}
+                      title={`${dayLabel} ngày ${dateStr}${hasDeficit ? ` · Thiếu người: ${dayDeficits.map(d => `${d.label} cần ${d.required}, có ${d.actual}`).join('; ')}` : ''}`}
                     >
                       <div className="flex flex-col items-center justify-center leading-tight">
                         <span className={`text-xs font-black ${isSunday ? 'text-rose-600' : ''}`}>
@@ -1031,17 +878,20 @@ export default function Schedule() {
                         </span>
                         {dateStr && <span className="text-[10px] font-mono font-bold opacity-80 mt-0.5">{dateStr}</span>}
                         {isToday && (
-                          <span className="text-[8px] uppercase tracking-tighter bg-blue-600 text-white px-1 rounded font-black mt-0.5 shadow-2xs">
+                          <span className="text-[10px] uppercase tracking-tighter bg-blue-600 text-white px-1 rounded font-black mt-0.5 shadow-2xs">
                             Hôm nay
                           </span>
                         )}
                         {hasDeficit && (
-                          <span
-                            className="mt-1 px-1.5 py-0.5 rounded-full text-[8.5px] font-black bg-rose-100 text-rose-700 border border-rose-300 shadow-2xs flex items-center gap-0.5"
-                            title={`Thiếu ${dayDeficits.length} ca: ${dayDeficits.map(d => `${d.code} (-${Math.abs(d.gap)})`).join(', ')}`}
+                          <span data-testid={`hour-gaps-${day}`}
+                            className="mt-1 w-full rounded-md bg-rose-100 text-rose-800 border border-rose-300 px-0.5 py-0.5 text-[9.5px] font-bold leading-tight"
+                            aria-label={`Thiếu người ${dayLabel}: ${dayDeficits.map(d => `${d.label} thiếu ${d.missing} (có ${d.actual}/${d.required})`).join(', ')}`}
                           >
-                            <AlertTriangle size={8.5} className="text-rose-600 flex-shrink-0" />
-                            <span>Thiếu {dayDeficits.length} ca</span>
+                            <span className="flex items-center justify-center gap-0.5"><AlertTriangle size={9} className="shrink-0" aria-hidden="true" />Thiếu người</span>
+                            {dayDeficits.slice(0, 3).map(d => (
+                              <span key={d.start} className="block whitespace-nowrap tabular-nums font-semibold">{d.label} −{d.missing}</span>
+                            ))}
+                            {dayDeficits.length > 3 && <span className="block font-semibold">+{dayDeficits.length - 3} khung</span>}
                           </span>
                         )}
                       </div>
@@ -1112,13 +962,13 @@ export default function Schedule() {
               )}
             </tbody>
 
-            {/* Real-time Tracker Bar */}
+            {/* Real-time Tracker Bar: Tinh gọn, chỉ hiện số giờ và badge màu, bỏ chữ rườm rà */}
             <tfoot className="sticky bottom-0 z-30 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.1)] print:hidden">
               <tr className="bg-slate-800 text-white border-t-2 border-slate-900">
-                <td colSpan={viewMode === 'month' ? 3 : 4} className="py-2.5 px-3 text-right font-black text-xs sticky left-0 z-40 bg-slate-800 border-r border-slate-700">
-                  <div className="flex items-center justify-end gap-2">
-                    <Sparkles size={14} className="text-amber-400" />
-                    <span>Real-time Tracker (Quỹ giờ):</span>
+                <td colSpan={4} className="py-2 px-3 text-right font-bold text-xs sticky left-0 z-40 bg-slate-800 border-r border-slate-700">
+                  <div className="flex items-center justify-end gap-1.5 text-slate-300">
+                    <Sparkles size={13} className="text-amber-400" />
+                    <span>Quỹ giờ ngày:</span>
                   </div>
                 </td>
                 {activeDays.map((day, idx) => {
@@ -1152,34 +1002,32 @@ export default function Schedule() {
                   const dailyStandardLimit = Math.max(48, configuredWeeklyLimit ? Math.round(configuredWeeklyLimit / 7) : 48);
 
                   let badgeClass = "bg-slate-700 text-slate-400 border border-slate-600";
-                  let statusIcon = "";
+                  let statusTitle = "Chưa có ca";
                   if (dailyTotal > 0) {
                     if (dailyTotal <= 40) {
-                      badgeClass = "bg-emerald-500 text-white ring-1 ring-emerald-400 shadow-xs";
-                      statusIcon = "💚 Tối ưu";
+                      badgeClass = "bg-emerald-500 text-white ring-1 ring-emerald-400";
+                      statusTitle = "Tối ưu";
                     } else if (dailyTotal <= dailyStandardLimit) {
-                      badgeClass = "bg-blue-500 text-white ring-1 ring-blue-400 shadow-xs";
-                      statusIcon = "✅ Đạt chuẩn";
+                      badgeClass = "bg-blue-500 text-white ring-1 ring-blue-400";
+                      statusTitle = "Đạt chuẩn";
                     } else {
-                      badgeClass = "bg-rose-500 text-white ring-1 ring-rose-400 shadow-xs";
-                      statusIcon = "🚨 Vượt quỹ";
+                      badgeClass = "bg-rose-500 text-white ring-1 ring-rose-400";
+                      statusTitle = "Vượt quỹ";
                     }
                   }
 
                   return (
                     <td key={day} className="text-center p-1.5 border-r border-slate-700 bg-slate-800/95 backdrop-blur">
-                      <div className="flex flex-col items-center justify-center gap-0.5">
-                        <span className={`px-2 py-0.5 rounded text-[11px] font-black tracking-wide ${badgeClass}`}>
+                      <div className="flex flex-col items-center justify-center">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-black tracking-wide ${badgeClass}`}
+                          title={`${statusTitle}: ${dailyTotal}h (chuẩn ${dailyStandardLimit}h)`}
+                        >
                           {dailyTotal}h
                         </span>
-                        {dailyTotal > 0 && (
-                          <span className="text-[8.5px] uppercase tracking-wider text-slate-300 font-bold leading-none mt-0.5">
-                            {statusIcon}
-                          </span>
-                        )}
                         {dailyPendingReg > 0 && (
                           <span
-                            className="text-[8.5px] font-semibold text-amber-300 leading-none mt-0.5"
+                            className="text-[10px] font-semibold text-amber-300 leading-none mt-1"
                             title={`${dailyPendingReg}h nhân viên đăng ký chờ chốt`}
                           >
                             +{dailyPendingReg}h ĐK
@@ -1191,19 +1039,22 @@ export default function Schedule() {
                 })}
                 <td className="bg-slate-900 border-l border-slate-700 px-1.5 py-1.5 text-center">
                   <div className="flex flex-col items-center justify-center leading-tight">
-                    <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-black font-mono">
+                    <span
+                      className="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[11px] font-black font-mono"
+                      title="Tổng giờ đã phân ca chính thức"
+                    >
                       {summaryMetrics.totalHours}h
                     </span>
                     {summaryMetrics.pendingRegHours > 0 ? (
                       <span
-                        className="text-[8.5px] font-bold text-amber-300 mt-0.5"
+                        className="text-[10px] font-bold text-amber-300 mt-1"
                         title="Tổng giờ nhân viên đăng ký chờ chốt"
                       >
                         +{summaryMetrics.pendingRegHours}h ĐK
                       </span>
                     ) : (
-                      <span className="text-[8px] uppercase tracking-wider text-slate-400 font-bold mt-0.5">
-                        Tổng chốt
+                      <span className="text-[10px] uppercase tracking-wider text-slate-400 font-bold mt-0.5">
+                        Tổng
                       </span>
                     )}
                   </div>

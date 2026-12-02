@@ -16,6 +16,6 @@ describe('schedule week flow', () => {
     expect(isWeekLocked('pending')).toBe(true);
     expect(isWeekLocked('approved')).toBe(true);
     expect(weekRecordKey('VN0485', '2026-08-17')).toBe('VN0485::2026-08-17');
-    expect(weekStatusMeta('approved').label).toBe('Đã duyệt');
+    expect(weekStatusMeta('approved').label).toBe('Đã chốt');
   });
 });

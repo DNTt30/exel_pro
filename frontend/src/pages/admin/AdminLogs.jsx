@@ -110,7 +110,7 @@ export default function AdminLogs() {
   }, [tab, auditLogs, activityLogs, adminLogs, aiConversations]);
 
   return (
-    <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-6 h-full flex flex-col">
+    <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-6 md:h-full shrink-0 md:shrink flex flex-col">
       <div className="flex flex-col gap-3 mb-3">
         <div>
           <h2 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2">
@@ -138,19 +138,19 @@ export default function AdminLogs() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {pickStore && (
-            <select className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 font-semibold" value={storeFilter} onChange={e => setStoreFilter(e.target.value)}>
+            <select aria-label="Lọc theo cửa hàng" className="min-h-11 md:min-h-0 text-xs border border-slate-200 rounded-lg px-2 py-1.5 font-semibold" value={storeFilter} onChange={e => setStoreFilter(e.target.value)}>
               <option value="ALL">Tất cả cửa hàng</option>
               {stores.map(s => <option key={s.id} value={s.id}>{s.id}</option>)}
             </select>
           )}
-          <select className="text-xs border border-slate-200 rounded-lg px-2 py-1.5 font-semibold" value={actionFilter} onChange={e => setActionFilter(e.target.value)}>
+          <select aria-label="Lọc theo loại thao tác" className="min-h-11 md:min-h-0 text-xs border border-slate-200 rounded-lg px-2 py-1.5 font-semibold" value={actionFilter} onChange={e => setActionFilter(e.target.value)}>
             {actionOptions.map(a => (
               <option key={a} value={a}>{a === 'ALL' ? 'Tất cả' : a}</option>
             ))}
           </select>
           <div className="relative">
             <Search size={14} className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
+            <input aria-label="Tìm người, mã, nội dung"
               className="pl-7 pr-2 py-1.5 text-xs border border-slate-200 rounded-lg w-48"
               placeholder="Tìm người, mã, nội dung..."
               value={search}
@@ -160,7 +160,7 @@ export default function AdminLogs() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto border border-slate-200 rounded-lg">
+      <div className="md:flex-1 overflow-auto border border-slate-200 rounded-lg">
         {tab === 'audit' && (
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-100 sticky top-0">

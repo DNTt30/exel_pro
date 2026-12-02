@@ -1,6 +1,6 @@
 # Quy tắc xếp lịch
 
-Cập nhật: 21/10/2026.
+Cập nhật: 01/12/2026.
 Trạng thái: Quyết định hiện hành; mức hoàn thành phải đối chiếu kiểm thử và phát hành.
 Nguồn: Yêu cầu chỉ xếp ca NV đăng ký và các trả lời xác nhận của người dùng về giới hạn đêm, giờ nghỉ, quyền ghi đè.
 
@@ -14,7 +14,13 @@ Nguồn: Yêu cầu chỉ xếp ca NV đăng ký và các trả lời xác nhậ
 - Luồng bot thử nghiệm 20/10 lưu đề xuất vào bản nháp riêng, không ghi lịch chính thức. Giới hạn số ca cấu hình theo tuần không thay thế giới hạn giờ/ca hiện có. Nháp thiếu người được giữ để xem xét với thông báo rõ; trùng giờ/vượt giới hạn chặn lưu trên UI. API nháp chưa deploy; xem [hướng dẫn](../docs/AGENT_SCHEDULING.md) và kết quả local.
 - Ngày 21/10, người dùng chọn phạm vi bot thật là **VN0500**, sau đó yêu cầu deploy. Bot dùng quyền riêng chỉ đọc dữ liệu xếp lịch và lưu nháp; không cấp quyền quản lý để thay thế. Đã triển khai, kiểm chứng Auth/API thật; chạy lại CLI giữ nguyên revision 1. Nháp tuần 26/10 chưa có ca vì thiếu đăng ký, không tự điền ca hoặc công bố.
 
+- **Chốt lịch (quyết định 01/12/2026):** đơn vị không dùng OFC duyệt lịch. SM bấm **Chốt lịch** → lịch có hiệu lực (status `approved`, hiển thị "Đã chốt"), khóa sửa ô, nhân viên nhận thông báo. Sửa lịch đã chốt: **Mở lại để sửa** bắt buộc lý do (≥3 ký tự) → về Nháp, nhân viên được báo kèm lý do; sửa xong chốt lại. Chỉ AM/Admin còn quyền "Từ chối" (giữ tương thích). Server: migration `20261201000000_sm_self_finalize_schedule.sql`; kiểm thử `scripts/test_sm_finalize_db.py`.
+
+- **Nhân viên xem lịch (quyết định 02/12/2026):** nhân viên chỉ thấy lịch cửa hàng mình làm việc (`visibleDeptIds`); nhân viên chưa gán cửa hàng không thấy cửa hàng nào. Người chi viện vẫn hiện ở ngày hỗ trợ. Xem lịch dạng **cả tuần** (tên + 7 ngày), trên điện thoại dùng `StoreWeekSchedule.jsx`; bảng máy tính bỏ cột STT/Mã NV/Vị trí/Cửa hàng/Số ca.
+
 ## Quyết định đã thay thế
+- **Đã cũ (thay 02/12/2026):** nhân viên thấy cả các cửa hàng cùng SM; điện thoại xem lịch cửa hàng theo từng ngày (`StoreDaySchedule`, đã xóa).
+- **Đã cũ (thay bằng quyết định 01/12/2026):** SM "Gửi duyệt" → OFC/AM/Admin "Duyệt/Từ chối" mới có hiệu lực. App không có giao diện OFC riêng, không có danh sách lịch chờ duyệt.
 
 - **Đã cũ:** mức nghỉ 11 giờ. Người dùng đã chọn nâng lên **12 giờ**; không tái sử dụng 11 giờ khi viết code hoặc test mới.
 - **Đã cũ:** tự động lấy người rảnh/OFF để lấp thiếu. Yêu cầu sau đó giới hạn gợi ý vào ca đã đăng ký; chi viện cần quản lý quyết định.

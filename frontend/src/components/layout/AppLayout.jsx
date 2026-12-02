@@ -29,6 +29,7 @@ export default function AppLayout() {
   const isInitializing = useStore(state => state.isInitializing);
   const authWarning = useStore(state => state.authWarning);
   const syncStatus = useStore(state => state.syncStatus);
+  const lastSyncedAt = useStore(state => state.lastSyncedAt);
   const [isOnline, setIsOnline] = useState(() => typeof navigator === 'undefined' ? true : navigator.onLine !== false);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -195,16 +196,16 @@ export default function AppLayout() {
     <div className="flex flex-col h-screen h-[100dvh] w-full max-w-full bg-slate-50 print:bg-white print:h-auto print:block overflow-x-hidden overflow-y-hidden">
 
       {/* ── Header ── */}
-      <header className="relative bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-2xs z-30 px-3 sm:px-4 md:px-6 py-2 sm:py-2.5 pt-safe flex items-center justify-between print:hidden">
-        <div className="flex items-center gap-2 sm:gap-3">
-          <button onClick={() => mobileMenuOpen ? setMobileMenuOpen(false) : openMobileMenu()} className="md:hidden p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
+      <header className="relative bg-white border-b border-slate-200/80 shadow-2xs z-40 px-3 sm:px-4 md:px-6 py-2 sm:py-2.5 pt-safe flex items-center justify-between print:hidden">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
+          <button type="button" aria-label={mobileMenuOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={mobileMenuOpen} onClick={() => mobileMenuOpen ? setMobileMenuOpen(false) : openMobileMenu()} className="md:hidden shrink-0 min-h-11 min-w-11 flex items-center justify-center text-blue-600 hover:bg-blue-50 rounded-lg transition-colors">
             {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
           </button>
           {/* Lịch Ca logo badge */}
           {/* Lịch Ca logo & nhận diện đơn vị */}
-          <div title={branding.organizationName || branding.appName} style={{ backgroundColor: branding.primaryColor }} className="flex items-center gap-2.5 min-w-0 max-w-[190px] sm:max-w-[290px] text-white pl-1.5 pr-3.5 py-1 rounded-2xl shadow-sm select-none border border-white/20">
+          <div title={branding.organizationName || branding.appName} style={{ backgroundColor: branding.primaryColor }} className="flex items-center gap-2 sm:gap-2.5 min-w-0 shrink max-w-[150px] sm:max-w-[290px] text-white pl-1 sm:pl-1.5 pr-2.5 sm:pr-3.5 py-1 rounded-2xl shadow-sm select-none border border-white/20">
             {branding.logoDataUrl && (
-              <img src={branding.logoDataUrl} alt="" className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-white p-0.5 object-contain shadow-xs ring-1 ring-black/5" />
+              <img src={branding.logoDataUrl} alt="" className="h-8 w-8 sm:h-10 sm:w-10 shrink-0 rounded-xl bg-white p-0.5 object-contain shadow-xs ring-1 ring-black/5" />
             )}
             <div className="min-w-0 py-0.5">
               <div className="font-black text-xs sm:text-sm tracking-tight truncate leading-tight">{branding.appName}</div>
@@ -226,41 +227,31 @@ export default function AppLayout() {
           )}
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
           <CloudSyncBadge />
           {/* Nút Trợ lý AI trên Header - cố định, không che bất kỳ nút bấm hay hàng dữ liệu nào */}
           <button 
             type="button" 
             onClick={openAI} 
-            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"
+            aria-label="Trợ lý AI"
+            className="flex items-center justify-center gap-1.5 min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 px-2.5 sm:px-3 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs shadow-xs hover:shadow-md transition-all cursor-pointer"
             title="Mở Trợ lý ảo TÚ mini AI"
           >
-            <Sparkles size={13} className="text-white" />
+            <Sparkles size={16} className="text-white" aria-hidden="true" />
             <span className="hidden sm:inline">Trợ lý AI</span>
           </button>
-          {isInstallable && (
-            <button 
-              type="button" 
-              onClick={() => setShowInstallModal(true)} 
-              className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs shadow-xs transition-all cursor-pointer"
-              title="Cài đặt App Lịch Ca về điện thoại"
-            >
-              <Smartphone size={13} className="text-amber-300" />
-              <span className="hidden sm:inline">Cài App</span>
-              <span className="sm:hidden">App</span>
-            </button>
-          )}
-          <button onClick={openHelp} className="hidden sm:flex p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="Hướng dẫn"><HelpCircle size={18} /></button>
+          {/* Nút "Cài App" chỉ để trong menu bên (tránh tràn header trên điện thoại) */}
+          <button type="button" aria-label="Hướng dẫn sử dụng" onClick={openHelp} className="hidden sm:flex p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="Hướng dẫn"><HelpCircle size={18} /></button>
           <NotificationBell pushStatus={pushStatus} onPushSubscribe={pushSubscribe} onPushUnsubscribe={pushUnsubscribe} />
           <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-100/90 border border-slate-200/80 pl-1 sm:pl-2 pr-1.5 sm:pr-3 py-1 rounded-full ml-0.5 sm:ml-1" title={user?.name}>
             <div className="w-6 h-6 rounded-full bg-slate-700 text-white flex items-center justify-center font-bold text-xs shadow-sm flex-shrink-0">
               {user?.name ? user.name.charAt(0).toUpperCase() : <User size={12} />}
             </div>
-            <span className="text-xs font-bold text-slate-700 hidden min-[390px]:inline max-w-[65px] sm:max-w-[150px] truncate">{user?.name}</span>
+            <span className="text-xs font-bold text-slate-700 hidden sm:inline max-w-[150px] truncate">{user?.name}</span>
             <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border hidden sm:inline ${ri.top}`}>{ri.label}</span>
           </div>
-          <button type="button" onClick={() => setShowPw(true)} title="Đổi mật khẩu" className="hidden sm:flex p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><KeyRound size={15} /></button>
-          <button onClick={handleLogout} className="p-1.5 sm:p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors ml-0.5" title="Đăng xuất"><LogOut size={16} /></button>
+          <button type="button" aria-label="Đổi mật khẩu" onClick={() => setShowPw(true)} title="Đổi mật khẩu" className="hidden sm:flex p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><KeyRound size={15} /></button>
+          <button type="button" aria-label="Đăng xuất" onClick={handleLogout} className="hidden sm:flex p-2 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors ml-0.5" title="Đăng xuất"><LogOut size={16} /></button>
         </div>
         {isInitializing && (<div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-100 overflow-hidden"><div className="h-full w-1/3 bg-blue-500 animate-pulse" /></div>)}
       </header>
@@ -268,7 +259,7 @@ export default function AppLayout() {
       {/* Cảnh báo ngoại tuyến (Offline) — cho phép xem bản lưu Lịch làm & Bảng công */}
       {(!isOnline || syncStatus === 'offline') && (
         <div className="px-4 py-1.5 bg-amber-50 border-b border-amber-200 text-amber-900 text-[11px] sm:text-xs font-semibold print:hidden flex items-center justify-between gap-2">
-          <span>📴 <strong>Chế độ xem Offline:</strong> Thiết bị đang mất mạng, hiển thị Lịch làm & Bảng công từ bản lưu gần nhất. Hệ thống sẽ tự đồng bộ khi có mạng lại.</span>
+          <span>📴 <strong>Đang mất mạng:</strong> bạn vẫn xem được lịch và bảng công đã lưu trên máy{lastSyncedAt ? ` (cập nhật lúc ${new Date(lastSyncedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })})` : ''}. Có mạng lại app sẽ tự cập nhật.</span>
         </div>
       )}
 
@@ -288,7 +279,7 @@ export default function AppLayout() {
 
           <div className="px-4 py-3 md:hidden flex items-center justify-between border-b border-white/10">
             <span className="font-bold text-sm text-white/80">Menu</span>
-            <button onClick={() => setMobileMenuOpen(false)} className="p-1 text-white/40 hover:text-white rounded"><X size={18} /></button>
+            <button type="button" aria-label="Đóng menu" onClick={() => setMobileMenuOpen(false)} className="min-h-11 min-w-11 flex items-center justify-center text-white/70 hover:text-white rounded-lg"><X size={20} /></button>
           </div>
 
           {/* User block */}
@@ -306,12 +297,12 @@ export default function AppLayout() {
           <nav className="flex-1 px-2.5 py-3 space-y-3.5 overflow-y-auto">
             {sections.map((section, sIdx) => (
               <div key={sIdx} className="space-y-1">
-                <div className="px-3 pt-1 pb-0.5 text-[10px] font-black uppercase tracking-wider text-white/45">
+                <div className="px-3 pt-1 pb-0.5 text-[11px] font-bold text-white/60">
                   {section.title}
                 </div>
                 {section.items.map((link) => (
                   <NavLink key={link.to} to={link.to} onClick={() => setMobileMenuOpen(false)}
-                    className={({ isActive }) => `flex items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-semibold transition-all group ${isNavActive(link, isActive) ? 'bg-white text-slate-900 shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
+                    className={({ isActive }) => `flex items-center gap-3 px-3 py-2.5 min-h-11 rounded-xl text-sm font-semibold transition-colors group ${isNavActive(link, isActive) ? 'bg-white text-slate-900 shadow-md' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}
                   >
                     {({ isActive }) => (<>
                       <span className={`flex-shrink-0 transition-colors ${isNavActive(link, isActive) ? 'text-indigo-600' : 'text-white/55 group-hover:text-white/90'}`}>{link.icon}</span>
@@ -335,7 +326,7 @@ export default function AppLayout() {
               <button 
                 type="button" 
                 onClick={() => { setMobileMenuOpen(false); setShowInstallModal(true); }}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-all text-xs font-bold cursor-pointer mb-1 shadow-2xs"
+                className="w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white transition-colors text-sm font-bold cursor-pointer mb-1 shadow-2xs"
               >
                 <Smartphone size={14} className="text-amber-300" /> Cài đặt App Lịch Ca
               </button>
@@ -343,18 +334,18 @@ export default function AppLayout() {
             <button 
               type="button" 
               onClick={() => { setMobileMenuOpen(false); setShowPw(true); }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-all text-xs font-semibold cursor-pointer"
+              className="w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-colors text-sm font-semibold cursor-pointer"
             >
               <KeyRound size={14} className="text-blue-300" /> Đổi mật khẩu
             </button>
             <button 
               type="button" 
               onClick={() => { setMobileMenuOpen(false); openHelp(); }}
-              className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-all text-xs font-semibold cursor-pointer"
+              className="w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/80 hover:text-white hover:bg-white/10 transition-colors text-sm font-semibold cursor-pointer"
             >
               <HelpCircle size={14} className="text-blue-300" /> Hướng dẫn sử dụng
             </button>
-            <button onClick={handleLogout} className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/50 hover:text-red-300 hover:bg-white/10 transition-all text-xs font-semibold cursor-pointer">
+            <button onClick={handleLogout} className="w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/50 hover:text-red-300 hover:bg-white/10 transition-colors text-sm font-semibold cursor-pointer">
               <LogOut size={14} /> Đăng xuất
             </button>
             <p className="text-white/60 text-[10px] text-center mt-2 break-words">{branding.organizationName || branding.appName}</p>
@@ -374,22 +365,22 @@ export default function AppLayout() {
               key={item.to}
               to={item.to}
               className={({ isActive }) =>
-                `relative flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all ${
+                `relative flex flex-1 min-w-0 min-h-12 flex-col items-center justify-center py-1 px-0.5 rounded-xl transition-colors ${
                   isActive
-                    ? 'text-indigo-600 bg-indigo-50/70 font-extrabold scale-105'
-                    : 'text-slate-500 hover:text-slate-900 font-semibold'
+                    ? 'text-indigo-700 bg-indigo-50 font-bold'
+                    : 'text-slate-600 hover:text-slate-900 font-semibold'
                 }`
               }
             >
               <div className="relative">
-                <item.icon size={19} />
+                <item.icon size={22} aria-hidden="true" />
                 {item.badge > 0 && (
-                  <span className="absolute -top-1 -right-2 min-w-3.5 h-3.5 px-0.5 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center animate-pulse">
+                  <span className="absolute -top-1 -right-2 min-w-4 h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center">
                     {item.badge > 9 ? '9+' : item.badge}
                   </span>
                 )}
               </div>
-              <span className="text-[10px] mt-0.5 tracking-tight">{item.label}</span>
+              <span className="text-[11px] leading-tight mt-0.5 whitespace-nowrap">{item.label}</span>
             </NavLink>
           ))}
         </nav>

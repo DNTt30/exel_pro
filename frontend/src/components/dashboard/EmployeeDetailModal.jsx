@@ -132,7 +132,7 @@ export default function EmployeeDetailModal({
                 const val = emp.monthShifts ? emp.monthShifts[d.key] : '';
                 return (
                   <div key={d.key} className={`p-1.5 rounded-lg border text-center ${val ? 'bg-blue-50 border-blue-200' : 'bg-white border-slate-200'}`}>
-                    <span className="text-[9px] font-bold text-slate-500 block">{d.shortDisplay} ({d.dayKey})</span>
+                    <span className="text-[10px] font-bold text-slate-500 block">{d.shortDisplay} ({d.dayKey})</span>
                     <span className={`text-[10px] font-extrabold font-mono mt-0.5 block ${val ? 'text-blue-700' : 'text-slate-300'}`}>
                       {val || '-'}
                     </span>

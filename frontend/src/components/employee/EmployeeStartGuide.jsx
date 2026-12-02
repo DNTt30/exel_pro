@@ -20,7 +20,7 @@ export default function EmployeeStartGuide({ record, onChange }) {
       }
       const result = await api.saveMyOnboarding(step, value);
       onChange({ ...record, steps: result.steps, dismissed: result.dismissed });
-      if (openStep) navigate(openStep.path);
+      if (openStep) navigate(openStep.id === 'registration' ? `${openStep.path}&week=${homeWeek(new Date(), 1)}` : openStep.path);
     } catch { setError('Chưa lưu được tiến độ hoặc mở trang. Hãy thử lại.'); }
     finally { setBusy(''); }
   };

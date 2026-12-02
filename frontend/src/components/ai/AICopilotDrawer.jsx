@@ -368,7 +368,7 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
             <div>
               <div className="font-extrabold text-sm sm:text-base flex items-center gap-1.5 sm:gap-2">
                 <span className="tracking-tight">TÚ mini</span>
-                <span className="px-1.5 sm:px-2 py-0.5 bg-emerald-400 text-slate-950 text-[9px] sm:text-[10px] font-black rounded-full uppercase tracking-wider shadow-[0_0_10px_rgba(52,211,153,0.5)]">
+                <span className="px-1.5 sm:px-2 py-0.5 bg-emerald-400 text-slate-950 text-[10px] sm:text-[10px] font-black rounded-full uppercase tracking-wider shadow-[0_0_10px_rgba(52,211,153,0.5)]">
                   Trực chiến
                 </span>
               </div>

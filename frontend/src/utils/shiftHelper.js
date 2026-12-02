@@ -277,9 +277,14 @@ export function validateEmployeeSchedule(emp, totalHours, totalShifts, isMonthVi
  * Hỗ trợ cả ca đêm (ví dụ: 22-6 => 22:00 đến 30:00)
  */
 export function parseShiftTimeRange(shiftCode) {
-  if (!shiftCode || shiftCode === 'off' || shiftCode === '-') return null;
-  if (String(shiftCode).includes('/')) {
-    const ranges = String(shiftCode)
+  const raw = typeof shiftCode === 'object' && shiftCode !== null
+    ? (shiftCode.shift ?? '')
+    : shiftCode;
+  if (!raw || raw === 'off' || raw === '-') return null;
+  const codeStr = String(raw).trim();
+  if (!codeStr || codeStr.toLowerCase() === 'off' || codeStr === '-') return null;
+  if (codeStr.includes('/')) {
+    const ranges = codeStr
       .split('/')
       .map(s => parseShiftTimeRange(s.trim()))
       .filter(Boolean);
@@ -289,7 +294,7 @@ export function parseShiftTimeRange(shiftCode) {
       end: Math.max(...ranges.map(r => r.end))
     };
   }
-  const match = String(shiftCode).match(/^(\d+)[hH]?(?:\s*-\s*|\s+)(\d+)[hH]?$/);
+  const match = codeStr.match(/^(\d+)[hH]?(?:\s*-\s*|\s+)(\d+)[hH]?$/);
   if (!match) return null;
   let start = parseInt(match[1], 10);
   let end = parseInt(match[2], 10);
@@ -390,11 +395,48 @@ export function checkEmployeeShiftRestGap(weekSched = {}, empId, targetDay, targ
 }
 
 /**
+ * Kiểm tra ô lịch có phải ca làm việc chính thức đủ điều kiện đổi ca hay không
+ * (loại bỏ ô trống, OFF, ca đăng ký chờ duyệt confirmed=false, và ca đi chi viện covering_store).
+ */
+export function isSwappableShiftCell(val) {
+  const { shift, confirmed, covering_store } = normalizeShift(val);
+  return Boolean(shift && shift !== 'off' && confirmed !== false && !covering_store);
+}
+
+/**
+ * Kiểm tra đổi ca chéo ngày có an toàn không: khi fromDay !== toDay,
+ * người xin đổi phải đang trống/OFF ở toDay và đối tác phải đang trống/OFF ở fromDay
+ * để không ghi đè/chuyển nhầm ca thứ 3 sang cho người kia.
+ */
+export function validateCrossDaySwap(fromSched = {}, toSched = {}, fromDay, toDay) {
+  if (!fromDay || !toDay || fromDay === toDay) {
+    return { valid: true, conflictSide: null, message: '' };
+  }
+  const fromOnTarget = normalizeShift(fromSched?.[toDay]);
+  if (fromOnTarget.confirmed !== false && fromOnTarget.shift && fromOnTarget.shift !== 'off') {
+    return {
+      valid: false,
+      conflictSide: 'from',
+      message: `Bạn đã có ca ${fromOnTarget.shift} vào ${toDay}, không thể nhận thêm ca chéo ngày.`
+    };
+  }
+  const toOnSource = normalizeShift(toSched?.[fromDay]);
+  if (toOnSource.confirmed !== false && toOnSource.shift && toOnSource.shift !== 'off') {
+    return {
+      valid: false,
+      conflictSide: 'to',
+      message: `Đồng nghiệp đã có ca ${toOnSource.shift} vào ${fromDay}, không thể nhận ca chéo ngày.`
+    };
+  }
+  return { valid: true, conflictSide: null, message: '' };
+}
+
+/**
  * Hoán 2 ca đổi ca: giữ nguyên object covering_store.
  * Cùng ngày: đổi ô đó. Khác ngày: mỗi người nhận ca của đối tác ở ngày tương ứng,
- * ô ngày mình nhường lấy giá trị hiện có của đối tác (thường là off).
+ * ô ngày mình nhường lấy giá trị hiện có của đối tác (thường là off), không sao chép ca đăng ký chưa duyệt.
  */
-export function buildSwappedSchedules(fromSched = {}, toSched = {}, swap) {
+export function buildSwappedSchedules(fromSched = {}, toSched = {}, swap, options = {}) {
   if (!swap.fromEmpId || !swap.toEmpId) {
     throw new Error('[buildSwappedSchedules] Thiếu fromEmpId hoặc toEmpId');
   }
@@ -404,10 +446,24 @@ export function buildSwappedSchedules(fromSched = {}, toSched = {}, swap) {
 
   const fromDay = swap.fromDay;
   const toDay = swap.toDay;
+  if (options.strictCrossDay && fromDay !== toDay) {
+    const check = validateCrossDaySwap(fromSched, toSched, fromDay, toDay);
+    if (!check.valid) {
+      throw new Error(`[buildSwappedSchedules] ${check.message}`);
+    }
+  }
+
+  const sanitizeOppositeCell = (raw) => {
+    if (raw === undefined || raw === null || raw === '') return '';
+    const parsed = normalizeShift(raw);
+    if (parsed.confirmed === false) return '';
+    return raw;
+  };
+
   const aFromRaw = fromSched[fromDay] ?? '';
   const bToRaw = toSched[toDay] ?? '';
-  const aToRaw = fromSched[toDay] ?? '';
-  const bFromRaw = toSched[fromDay] ?? '';
+  const aToRaw = sanitizeOppositeCell(fromSched[toDay]);
+  const bFromRaw = sanitizeOppositeCell(toSched[fromDay]);
 
   const aNew = { ...fromSched };
   const bNew = { ...toSched };
@@ -466,7 +522,8 @@ export function calculateStaffingGap(employees, weekSched, dayKey, storeId, requ
       if (confirmed === false) return;
       if (shift !== shiftCode) return;
 
-      if (emp.dept === storeId && !covering_store) {
+      // dept có thể là nhiều cửa hàng "A,B" (nhân viên làm nhiều cửa hàng).
+      if (!covering_store && String(emp.dept || '').split(',').map(d => d.trim()).includes(storeId)) {
         actualCount++;
       } else if (covering_store === storeId) {
         supportCount++;

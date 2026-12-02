@@ -183,8 +183,8 @@ export const useStore = create(
               }).catch(console.error);
             }, REALTIME_DEBOUNCE_MS);
           })
-          // 6. Bảng phân công kệ hàng (shelves)
-          .on('postgres_changes', { event: '*', schema: 'public', table: 'shelves' }, (payload) => {
+          // 6. Bảng phân công kệ hàng (store_shelves)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'store_shelves' }, (payload) => {
             if (!active()) return;
             console.log('[Realtime] shelves changed:', payload);
             if (shelvesListTimer) clearTimeout(shelvesListTimer);
@@ -257,19 +257,21 @@ export const useStore = create(
           const shelfItems = await load(api.getShelfItems(itemOpts), previous.shelfItems);
           if (!active()) return;
           let nextUser = get().user;
+          const maxSessionMs = remembersSession() ? ADMIN_SESSION_MAX_MS : UNREMEMBERED_SESSION_MAX_MS;
+          if (nextUser.loginAt && Date.now() - nextUser.loginAt > maxSessionMs) {
+            await get().logout(); return;
+          }
+          const preservedLoginAt = nextUser.loginAt || Date.now();
           if (nextUser.id === 'admin' || nextUser.role === 'admin') {
-            const maxSessionMs = remembersSession() ? ADMIN_SESSION_MAX_MS : UNREMEMBERED_SESSION_MAX_MS;
-            if (nextUser.id !== 'admin' || (nextUser.loginAt && Date.now() - nextUser.loginAt > maxSessionMs)) {
+            if (nextUser.id !== 'admin') {
               await get().logout(); return;
             }
-            if (nextUser.id === 'admin') {
-              nextUser = { ...nextUser, loginAt: Date.now() };
-            }
+            nextUser = { ...nextUser, loginAt: preservedLoginAt };
           } else {
             const fresh = employees.find(e => e.id === nextUser.id);
             if (fresh?.isActive === false) { await get().logout(); return; }
-            if (fresh) nextUser = { ...nextUser, ...sessionUserFromEmp(fresh), passwordChangedAt: fresh.passwordChangedAt || nextUser.passwordChangedAt, loginAt: Date.now() };
-            else nextUser = { ...nextUser, loginAt: Date.now() };
+            if (fresh) nextUser = { ...nextUser, ...sessionUserFromEmp(fresh), passwordChangedAt: fresh.passwordChangedAt || nextUser.passwordChangedAt, loginAt: preservedLoginAt };
+            else nextUser = { ...nextUser, loginAt: preservedLoginAt };
           }
           set(state => ({
             user: nextUser, employees, feedbacks, stores, shiftSwaps, shelves, shelfItems,

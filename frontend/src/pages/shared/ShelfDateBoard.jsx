@@ -238,7 +238,7 @@ export default function ShelfDateBoard() {
     try {
       await saveShelfItems(selected.id, rows);
       // BUG-15 fix: sync lại rows từ store sau khi lưu để đảm bảo id đúng
-      const freshItems = (shelfItems || []).filter(i => i.shelfId === selected.id);
+      const freshItems = (useStore.getState().shelfItems || []).filter(i => i.shelfId === selected.id);
       if (freshItems.length) setRows(freshItems.map(toShelfItemRow));
       toast.success('✅ Đã lưu bảng date kệ: ' + (selected.name || selected.code));
     } catch (e) {
@@ -249,7 +249,7 @@ export default function ShelfDateBoard() {
   };
 
   return (
-    <div className="w-full h-full p-4 sm:p-6 space-y-4">
+    <div className="w-full min-h-full shrink-0 p-4 sm:p-6 space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-black text-slate-800">{isManager ? 'Kệ & date — giao việc' : 'Kệ được giao'}</h1>
@@ -274,7 +274,7 @@ export default function ShelfDateBoard() {
           <div className="text-sm font-black text-slate-800 mb-3">{form.id ? `Sửa nhiệm vụ kệ: ${form.name}` : `Giao nhiệm vụ tại ${storeLabel}`}</div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
             <Field label="1. Nhân viên (chọn nhiều)">
-              <div className="mt-1 border border-slate-200 rounded-xl max-h-32 overflow-y-auto p-1 bg-white">
+              <div className="mt-1 border border-slate-200 rounded-xl max-h-48 overflow-y-auto p-1 bg-white">
                 {storeEmps.length === 0 ? <div className="p-2 text-xs text-slate-400">Không có NV</div> : storeEmps.map(e => (
                   <label key={e.id} className="flex items-center gap-2 py-1.5 px-2 hover:bg-slate-50 cursor-pointer rounded-lg transition-colors">
                     <input type="checkbox" className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4" checked={form.assigneeId.includes(e.id)} onChange={(ev) => {
@@ -316,22 +316,23 @@ export default function ShelfDateBoard() {
       <ExpiryAlertBanner alerts={alerts} />
 
       <div className="bg-white border border-slate-200 rounded-2xl p-3 flex flex-wrap gap-2 items-center">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+        <div className="relative basis-full sm:basis-auto flex-1 min-w-0 sm:min-w-[200px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
-            className="w-full border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm"
+            aria-label="Tìm kệ, nhân viên hoặc sản phẩm"
+            className="w-full min-h-11 border border-slate-200 rounded-xl pl-8 pr-3 py-2 text-sm"
             placeholder="Tìm kệ, NV, tên SP, mã SP..."
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
         </div>
         {isManager && (
-          <select className="border rounded-xl px-3 py-2 text-sm" value={filterEmp} onChange={e => setFilterEmp(e.target.value)}>
+          <select aria-label="Lọc theo nhân viên" className="flex-1 sm:flex-initial min-w-0 min-h-11 border rounded-xl px-3 py-2 text-sm" value={filterEmp} onChange={e => setFilterEmp(e.target.value)}>
             <option value="">Tất cả NV</option>
             {storeEmps.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
           </select>
         )}
-        <select className="border rounded-xl px-3 py-2 text-sm" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+        <select aria-label="Lọc theo trạng thái" className="flex-1 sm:flex-initial min-w-0 min-h-11 border rounded-xl px-3 py-2 text-sm" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
           <option value="all">Tất cả trạng thái</option>
           <option value="pending">Chưa kiểm tra</option>
           <option value="done">Đã nộp</option>
@@ -341,7 +342,13 @@ export default function ShelfDateBoard() {
         <span className="text-xs text-slate-500">{filteredShelves.length} kệ</span>
       </div>
 
+      {filteredShelves.length === 0 ? (
+        <p className="bg-white border border-slate-200 rounded-2xl px-4 py-8 text-center text-sm text-slate-600">
+          {storeShelves.length === 0 ? 'Chưa có nhiệm vụ kệ.' : 'Không có kệ nào khớp bộ lọc. Hãy đổi từ khóa hoặc trạng thái.'}
+        </p>
+      ) : (
       <div className="bg-white border border-slate-200 rounded-2xl overflow-auto">
+        <p className="sm:hidden px-3 pt-2 text-xs text-slate-500">Kéo ngang để xem đủ cột →</p>
         <table className="w-full text-sm min-w-[800px]">
           <thead className="bg-slate-50 text-slate-600 text-left">
             <tr>
@@ -354,9 +361,6 @@ export default function ShelfDateBoard() {
             </tr>
           </thead>
           <tbody>
-            {filteredShelves.length === 0 && (
-              <tr><td colSpan={6} className="px-3 py-8 text-center text-slate-400">Chưa có nhiệm vụ kệ.</td></tr>
-            )}
             {filteredShelves.map(shelf => {
               const m = shelfCheckMeta(shelf, shelfItems);
               const isOwner = shelf.assigneeId && shelf.assigneeId.split(',').includes(user?.id);
@@ -405,6 +409,7 @@ export default function ShelfDateBoard() {
           </tbody>
         </table>
       </div>
+      )}
 
       {selected && (
         <div id="shelf-editor-panel" className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm">

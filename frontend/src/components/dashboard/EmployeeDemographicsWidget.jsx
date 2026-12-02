@@ -7,7 +7,7 @@ export default function EmployeeDemographicsWidget({ employees, filterDept }) {
   // Lọc theo cửa hàng
   const filteredEmps = useMemo(() => {
     if (filterDept === 'ALL') return employees;
-    return employees.filter(e => e.dept === filterDept || e.sm_id === filterDept);
+    return employees.filter(e => String(e.dept || '').split(',').map(d => d.trim()).includes(filterDept) || e.sm_id === filterDept);
   }, [employees, filterDept]);
 
   // Phân loại

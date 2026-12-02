@@ -59,7 +59,7 @@ export default function ShiftInput({
     const match = shiftCode.match(/^(\d+)/);
     const startH = match ? parseInt(match[1], 10) : 12;
     if (startH >= 5 && startH < 12) {
-      cellBg = '#059669'; // Xanh ngọc ca sáng
+      cellBg = '#047857'; // Xanh ngọc ca sáng (đủ tương phản với chữ trắng)
       cellText = '#ffffff';
     } else if (startH >= 12 && startH < 18) {
       cellBg = '#2563eb'; // Xanh biển ca chiều
@@ -288,7 +288,7 @@ export default function ShiftInput({
         >
           {isUnset ? '-' : displayLabel}
           {isUnconfirmedReg && !isEditing && (
-            <span className="pointer-events-none absolute right-0.5 top-0.5 text-[8px] font-extrabold text-slate-400 leading-none">
+            <span className="pointer-events-none absolute right-0.5 top-0.5 text-[10px] font-extrabold text-slate-400 leading-none">
               ĐK
             </span>
           )}
@@ -382,7 +382,7 @@ export default function ShiftInput({
                 className="p-1.5 rounded-xl bg-[#22c55e]/15 hover:bg-[#22c55e]/25 border border-[#22c55e]/40 flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <span className="text-xs font-black text-emerald-800">6-14</span>
-                <span className="text-[9px] text-emerald-700 font-bold">Sáng (8h)</span>
+                <span className="text-[10px] text-emerald-700 font-bold">Sáng (8h)</span>
               </button>
 
               <button 
@@ -391,7 +391,7 @@ export default function ShiftInput({
                 className="p-1.5 rounded-xl bg-[#3b82f6]/15 hover:bg-[#3b82f6]/25 border border-[#3b82f6]/40 flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <span className="text-xs font-black text-blue-800">14-22</span>
-                <span className="text-[9px] text-blue-700 font-bold">Chiều (8h)</span>
+                <span className="text-[10px] text-blue-700 font-bold">Chiều (8h)</span>
               </button>
 
               <button 
@@ -400,7 +400,7 @@ export default function ShiftInput({
                 className="p-1.5 rounded-xl bg-[#ef4444]/15 hover:bg-[#ef4444]/25 border border-[#ef4444]/40 flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <span className="text-xs font-black text-rose-800">22-6</span>
-                <span className="text-[9px] text-rose-700 font-bold">Đêm (8h)</span>
+                <span className="text-[10px] text-rose-700 font-bold">Đêm (8h)</span>
               </button>
 
               <button 
@@ -409,7 +409,7 @@ export default function ShiftInput({
                 className="p-1.5 rounded-xl bg-[#8b5cf6]/15 hover:bg-[#8b5cf6]/25 border border-[#8b5cf6]/40 flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <span className="text-xs font-black text-purple-800">8-17</span>
-                <span className="text-[9px] text-purple-700 font-bold">HC (8h)</span>
+                <span className="text-[10px] text-purple-700 font-bold">HC (8h)</span>
               </button>
 
               <button 
@@ -418,7 +418,7 @@ export default function ShiftInput({
                 className="p-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <span className="text-xs font-black text-sky-800">10-18</span>
-                <span className="text-[9px] text-sky-700 font-bold">Giữa (8h)</span>
+                <span className="text-[10px] text-sky-700 font-bold">Giữa (8h)</span>
               </button>
 
               <button 
@@ -427,7 +427,7 @@ export default function ShiftInput({
                 className="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 flex flex-col items-center justify-center transition-all cursor-pointer active:scale-95"
               >
                 <span className="text-xs font-black text-slate-700">OFF</span>
-                <span className="text-[9px] text-slate-500 font-bold">Nghỉ ca</span>
+                <span className="text-[10px] text-slate-500 font-bold">Nghỉ ca</span>
               </button>
             </div>
 

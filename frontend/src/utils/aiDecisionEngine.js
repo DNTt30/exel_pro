@@ -1,6 +1,6 @@
 // Pure rules shared by the browser and the Edge Function.
 import { WEEK_DAYS, SCHEDULE_RULES as RULES, DECISION_RULES as GATES } from '../data/constants.js';
-import { normalizeShift, getShiftHours, parseShiftTimeRange, buildSwappedSchedules } from './shiftHelper.js';
+import { normalizeShift, getShiftHours, parseShiftTimeRange, buildSwappedSchedules, validateCrossDaySwap } from './shiftHelper.js';
 
 const HOUR = 3600000, DAY = 24 * HOUR;
 export function addDays(iso, count) {
@@ -93,6 +93,8 @@ export function assessShiftSwap({ swap, employees, schedule, now = new Date() })
   if (swap.status !== 'pending_manager') issues.push({ code: 'CONSENT', message: 'Chưa có đồng thuận của cả hai nhân viên', risk: 70 });
   const current = schedule[swap.week] || {};
   if (normalizeShift(current[swap.fromEmpId]?.[swap.fromDay]).shift !== swap.fromShift || normalizeShift(current[swap.toEmpId]?.[swap.toDay]).shift !== swap.toShift) return reject('Ca trong yêu cầu đã thay đổi');
+  const crossCheck = validateCrossDaySwap(current[swap.fromEmpId], current[swap.toEmpId], swap.fromDay, swap.toDay);
+  if (!crossCheck.valid) return reject(crossCheck.message);
   const swapped = buildSwappedSchedules(current[swap.fromEmpId], current[swap.toEmpId], swap);
   const next = { ...schedule, [swap.week]: { ...current, ...swapped } };
   for (const emp of pair) {

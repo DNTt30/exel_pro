@@ -3,20 +3,15 @@ import { useLocation } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { Send, Image as ImageIcon, Clock, XCircle, AlertTriangle, FileText, History, Sparkles, Search, Upload } from 'lucide-react';
 import StatusBadge from '../../components/ui/StatusBadge';
-import { SHIFTS } from '../../data/initialData';
-import { getShiftCode } from '../../utils/shiftHelper';
-import { getPayrollCycleDates, getPayrollCycleFromWeek } from '../../utils/dateHelper';
+import { formatISODate } from '../../data/constants';
+import { calculateCycleConfirmedHours } from '../../utils/timesheetValues';
+import { getPayrollCycleDates, getPayrollCycleFromWeek, getFeedbackMinDate, isFeedbackDateExpired } from '../../utils/dateHelper';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from '../../components/ui/toastStore';
 
-// Ô lịch / mảng trống dùng chung — giữ tham chiếu ổn định cho useMemo & React.memo
-const EMPTY_SCHED = {};
-
 export default function EmployeeFeedback() {
-  const { user, addFeedback, feedbacks, currentWeek, schedule } = useStore(useShallow((s) => ({ user: s.user, addFeedback: s.addFeedback, feedbacks: s.feedbacks, currentWeek: s.currentWeek, schedule: s.schedule })));
+  const { user, addFeedback, feedbacks, currentWeek, schedule, attendance, ensureWeeksLoaded, loadAttendanceRange } = useStore(useShallow((s) => ({ user: s.user, addFeedback: s.addFeedback, feedbacks: s.feedbacks, currentWeek: s.currentWeek, schedule: s.schedule, attendance: s.attendance, ensureWeeksLoaded: s.ensureWeeksLoaded, loadAttendanceRange: s.loadAttendanceRange })));
   const myFeedbacks = feedbacks.filter(fb => fb.empId === user?.id);
-  const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
-  const mySched = weekSchedule[user?.id] || EMPTY_SCHED;
 
   const isPT = user?.type === 'PARTTIME' || user?.type === 'STPT' || (user?.role && user?.role.includes('PT'));
 
@@ -27,26 +22,14 @@ export default function EmployeeFeedback() {
     [payrollCycle]
   );
 
-  const monthTotalHours = useMemo(() => {
-    let total = 0;
-    cycleDates.forEach(d => {
-      const s = schedule[d.weekKey]?.[user?.id]?.[d.dayKey] || mySched[d.dayKey];
-      const actual = getShiftCode(s);
-      if (actual && actual !== 'off') {
-        if (SHIFTS[actual]) total += SHIFTS[actual].hours;
-        else {
-          const match = actual.match(/^(\d+)[hH]?(?:\s*-\s*|\s+)(\d+)[hH]?$/);
-          if (match) {
-            let start = parseInt(match[1], 10);
-            let end = parseInt(match[2], 10);
-            if (end < start) end += 24;
-            total += (end - start);
-          }
-        }
-      }
-    });
-    return total;
-  }, [schedule, mySched, cycleDates, user?.id]);
+  useEffect(() => {
+    const uniqueWeeks = [...new Set(cycleDates.map(d => d.weekKey))];
+    ensureWeeksLoaded?.(uniqueWeeks)?.catch?.(() => {});
+    const fromKey = cycleDates[0]?.key;
+    const toKey = cycleDates[cycleDates.length - 1]?.key;
+    if (fromKey && toKey) loadAttendanceRange?.(fromKey, toKey)?.catch?.(() => {});
+  }, [cycleDates, ensureWeeksLoaded, loadAttendanceRange]);
+  const monthTotalHours = useMemo(() => calculateCycleConfirmedHours({ empId: user?.id, cycleDates, schedule, attendance }), [schedule, attendance, cycleDates, user?.id]);
 
   const isOver91 = isPT && monthTotalHours > 91;
 
@@ -112,7 +95,7 @@ export default function EmployeeFeedback() {
   // QW-1: Tính ngày max cho datepicker — khóa ngày quá hạn chốt công (mùng 10)
   const dateInputMax = useMemo(() => {
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = formatISODate(today);
     // Nếu hôm nay > 10: chỉ cho chọn từ ngày 1 tháng này trở đi (không cho chọn tháng trước)
     if (today.getDate() > 10) {
       return todayStr; // max = hôm nay, min sẽ là ngày 1 tháng này
@@ -120,17 +103,7 @@ export default function EmployeeFeedback() {
     return todayStr; // max luôn = hôm nay
   }, []);
 
-  const dateInputMin = useMemo(() => {
-    const today = new Date();
-    // Nếu hôm nay > 10: min = ngày 1 tháng này (chặn chọn tháng trước)
-    if (today.getDate() > 10) {
-      return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
-    }
-    // Nếu hôm nay <= 10: cho phép chọn từ ngày 1 tháng trước (còn trong hạn)
-    const prevMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-    return `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}-01`;
-  }, []);
-
+  const dateInputMin = useMemo(() => getFeedbackMinDate(new Date()), []);
   const filteredFeedbacks = useMemo(() => {
     if (!historySearch) return myFeedbacks;
     const s = historySearch.toLowerCase();
@@ -144,7 +117,7 @@ export default function EmployeeFeedback() {
   const handleQuickPTOvertimeFill = () => {
     setReportType('PT_OVERTIME');
     setIssue('Giải trình / Báo bù vượt hạn mức 91h (Part-Time)');
-    setDate(new Date().toISOString().split('T')[0]);
+    setDate(formatISODate(new Date()));
     setOvertimeHours(`${monthTotalHours > 0 ? monthTotalHours : 92}`);
     setNote(`Em làm Part-time có tổng giờ làm trong chu kỳ lương là ${monthTotalHours}h (vượt định mức 91h). Kính gửi C&B và SM duyệt công cho em.`);
   };
@@ -154,16 +127,8 @@ export default function EmployeeFeedback() {
     if (!date && reportType === 'STANDARD') return toast.error('Vui lòng chọn ngày phát sinh lỗi');
     
     // Kiểm tra Deadline chốt công mùng 10 hàng tháng
-    if (date) {
-      const selectedDate = new Date(date);
-      const today = new Date();
-      const isPreviousMonth = 
-        selectedDate.getMonth() < today.getMonth() || 
-        selectedDate.getFullYear() < today.getFullYear();
-        
-      if (isPreviousMonth && today.getDate() > 10) {
-        return toast.error('Đã quá hạn chốt dữ liệu (17h30 ngày 10 hàng tháng). Bạn không thể gửi báo cáo cho tháng trước nữa.');
-      }
+    if (date && isFeedbackDateExpired(date, new Date())) {
+      return toast.error('Đã quá hạn chốt dữ liệu chu kỳ (17h30 ngày 10 tháng kế tiếp). Bạn không thể gửi báo cáo cho chu kỳ đã khóa.');
     }
 
     let finalIssue = issue;
@@ -181,7 +146,7 @@ export default function EmployeeFeedback() {
       empRole: user.role,
       empType: user.type,
       week: currentWeek,
-      date: date || new Date().toISOString().split('T')[0],
+      date: date || formatISODate(new Date()),
       issue: finalIssue,
       note: finalNote,
       imageUrl,
@@ -197,7 +162,7 @@ export default function EmployeeFeedback() {
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 relative overflow-y-auto p-4 sm:p-6 space-y-6 w-full animate-in fade-in duration-200">
+    <div className="flex flex-col shrink-0 md:shrink md:h-full bg-slate-50 relative md:overflow-y-auto p-4 sm:p-6 space-y-6 w-full animate-in fade-in duration-200">
       
       {/* Header Banner */}
       <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -321,7 +286,7 @@ export default function EmployeeFeedback() {
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Tổng giờ thực tế *</label>
                     <div className="relative">
-                      <input 
+                      <input aria-label="Tổng giờ thực tế" 
                         type="number" 
                         step="0.5"
                         required
@@ -336,7 +301,7 @@ export default function EmployeeFeedback() {
 
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Cửa hàng làm tăng ca</label>
-                    <input 
+                    <input aria-label="Cửa hàng làm tăng ca" 
                       type="text" 
                       className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-blue-700 focus:ring-2 focus:ring-blue-500 outline-none bg-white"
                       value={overtimeStore}
@@ -348,7 +313,7 @@ export default function EmployeeFeedback() {
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Lý do làm vượt 91h *</label>
-                  <select 
+                  <select aria-label="Lý do làm vượt 91h" 
                     className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:ring-2 focus:ring-red-500 outline-none"
                     value={overtimeReason}
                     onChange={e => setOvertimeReason(e.target.value)}
@@ -367,7 +332,7 @@ export default function EmployeeFeedback() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Ngày bị lỗi / thiếu công *</label>
-                    <input 
+                    <input aria-label="Ngày bị lỗi / thiếu công" 
                       type="date" 
                       required 
                       min={dateInputMin}
@@ -380,7 +345,7 @@ export default function EmployeeFeedback() {
 
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Loại vấn đề *</label>
-                    <select 
+                    <select aria-label="Loại vấn đề" 
                       className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white font-semibold text-slate-700"
                       value={issue}
                       onChange={e => setIssue(e.target.value)}
@@ -399,7 +364,7 @@ export default function EmployeeFeedback() {
 
             <div>
               <label className="block font-bold text-slate-700 mb-1">Ghi chú chi tiết</label>
-              <textarea 
+              <textarea aria-label="Ghi chú chi tiết" 
                 rows="3"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white"
                 placeholder="Ví dụ: Em có làm ca 6-14 ngày 12/8 nhưng máy chấm công lỗi, SM có xác nhận..."
@@ -418,7 +383,7 @@ export default function EmployeeFeedback() {
                   <button
                     type="button"
                     onClick={handleRemoveImage}
-                    className="text-[10px] text-red-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                    className="text-[11px] text-red-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                   >
                     <XCircle size={12} /> Xóa ảnh
                   </button>
@@ -453,7 +418,7 @@ export default function EmployeeFeedback() {
                   </button>
                 </div>
               ) : (
-                <input 
+                <input aria-label="Link ảnh minh chứng (Google Drive / Zalo)" 
                   type="url" 
                   className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white"
                   placeholder="Hoặc dán link Google Drive / Zalo: https://..."
@@ -461,7 +426,7 @@ export default function EmployeeFeedback() {
                   onChange={e => setImageUrl(e.target.value)}
                 />
               )}
-              <p className="text-[10px] text-slate-400 mt-0.5">Ảnh chụp màn hình máy chấm công, phiếu phân ca hoặc tin nhắn xác nhận của SM.</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Ảnh chụp màn hình máy chấm công, phiếu phân ca hoặc tin nhắn xác nhận của SM.</p>
             </div>
 
             <button 
@@ -491,7 +456,7 @@ export default function EmployeeFeedback() {
 
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={13} />
-              <input
+              <input aria-label="Tìm phản hồi"
                 type="text"
                 placeholder="Tìm phản hồi..."
                 value={historySearch}
@@ -502,7 +467,7 @@ export default function EmployeeFeedback() {
           </div>
 
           {/* Table */}
-          <div className="overflow-x-auto max-h-[460px]">
+          <div className="overflow-x-auto md:max-h-[460px]">
             <table className="excel-table whitespace-nowrap text-xs w-full">
               <thead>
                 <tr className="bg-slate-200 border-b border-slate-300 font-bold text-slate-700">
@@ -518,8 +483,9 @@ export default function EmployeeFeedback() {
               <tbody className="divide-y divide-slate-200">
                 {filteredFeedbacks.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
-                      <div className="flex flex-col items-center justify-center gap-1.5">
+                    <td colSpan={7} className="p-8 text-center text-slate-600">
+                      {/* Giữ thông báo trống trong khung nhìn khi bảng rộng hơn màn hình điện thoại */}
+                      <div className="sticky left-4 w-[calc(100vw-4rem)] md:static md:w-auto flex flex-col items-center justify-center gap-1.5">
                         <span className="text-2xl">📋</span>
                         <span className="font-bold text-slate-600 text-xs">
                           {historySearch ? 'Không tìm thấy kết quả phù hợp' : 'Bạn chưa có yêu cầu báo bù công nào.'}

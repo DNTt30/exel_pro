@@ -15,7 +15,16 @@ export default defineConfig(({ mode }) => {
     'http://localhost:8000'
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [
+      react(),
+      tailwindcss(),
+      // Môi trường thử cho bot/agent (mode agent-sandbox) phải chạy không cần mạng ngoài:
+      // bỏ font Google, giao diện dùng font hệ thống dự phòng. Bản build thật giữ nguyên.
+      mode === 'agent-sandbox' && {
+        name: 'sandbox-strip-external-fonts',
+        transformIndexHtml: (html) => html.replace(/\s*<link[^>]+fonts\.(googleapis|gstatic)\.com[^>]*>/g, ''),
+      },
+    ].filter(Boolean),
     base: env.VITE_BASE_PATH || process.env.VITE_BASE_PATH || (mode === 'production' ? '/exel_pro/' : '/'),
     server: {
       proxy: {

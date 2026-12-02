@@ -3,7 +3,7 @@ import { CheckCircle2, AlertTriangle, ChevronDown, ChevronUp } from 'lucide-reac
 import { useStore } from '../../store/useStore';
 import * as api from '../../services/api';
 import { getPayrollCycle } from '../../utils/payrollCycle';
-import { normalizeShift, getShiftHours } from '../../utils/shiftHelper';
+import { actualAttendanceValue, scheduledAttendanceValue, timesheetHours } from '../../utils/timesheetValues';
 import { homeWeek } from '../../utils/employeeHome';
 import { formatISODate } from '../../data/constants';
 
@@ -11,7 +11,7 @@ const pad = n => String(n).padStart(2, '0');
 const DAY_KEYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 
 /**
- * Thong bao ngay 25 hang thang: NV xac nhan bang cong chu ky 26->25 vua chot.
+ * Thong bao xac nhan bang cong chu ky 26->25 vua chot (mo tu ngay 25 den 17h30 ngay 10 thang ke tiep).
  * Luu duoi bang feedbacks: shift='XAC_NHAN_CONG', date=cycleKey ('YYYY-MM').
  */
 export default function MonthConfirmCard({ onlyPending = false }) {
@@ -20,10 +20,15 @@ export default function MonthConfirmCard({ onlyPending = false }) {
   const attendance = useStore(st => st.attendance);
   const loadAttendanceRange = useStore(st => st.loadAttendanceRange);
   const ensureWeeksLoaded = useStore(st => st.ensureWeeksLoaded);
-  
-  const todayKey = formatISODate(new Date());
+
+  const now = new Date();
+  const todayKey = formatISODate(now);
   const cycle = useMemo(() => getPayrollCycle(new Date(`${todayKey}T12:00:00`)), [todayKey]);
-  const isWindow = new Date().getDate() >= 25;
+  const dayOfMonth = now.getDate();
+  const beforeDay10Cutoff =
+    dayOfMonth < 10 ||
+    (dayOfMonth === 10 && (now.getHours() < 17 || (now.getHours() === 17 && now.getMinutes() <= 30)));
+  const isWindow = dayOfMonth >= 25 || beforeDay10Cutoff;
   const [open, setOpen] = useState(false);
   const [mine, setMine] = useState(null);   // row xac nhan neu da co
   const [busy, setBusy] = useState(false);
@@ -33,7 +38,7 @@ export default function MonthConfirmCard({ onlyPending = false }) {
   const [ready, setReady] = useState(false);
   const [retry, setRetry] = useState(0);
 
-  // Tong cong thang: uu tien attendance (ezHR), khong co thi theo lich xep
+  // Tong cong thang: uu tien attendance (bao gom AL/PL = 8h, AL_H/PL_H = 4h, actualHours = 0 giu nguyen 0h), khong co thi theo lich xep da duyet
   const monthHours = useMemo(() => {
     let total = 0;
     const rows = [];
@@ -44,11 +49,9 @@ export default function MonthConfirmCard({ onlyPending = false }) {
       monday.setDate(dt.getDate() - dowMon0);
       const wk = monday.getFullYear() + '-' + pad(monday.getMonth() + 1) + '-' + pad(monday.getDate());
       const raw = schedule[wk]?.[user?.id]?.[DAY_KEYS[dowMon0]] || '';
-      const { shift, confirmed } = normalizeShift(raw);
-      let h = 0;
       const att = attendance[user?.id + '|' + d.dateStr];
-      if (att && att.actualHours != null && Number.isFinite(Number(att.actualHours))) h = Number(att.actualHours);
-      else if (confirmed && shift && shift !== 'off') h = getShiftHours(shift);
+      const effective = actualAttendanceValue(att) || scheduledAttendanceValue(raw);
+      const h = effective ? timesheetHours(effective) : 0;
       total += h;
       rows.push({ label: d.label, h });
     });

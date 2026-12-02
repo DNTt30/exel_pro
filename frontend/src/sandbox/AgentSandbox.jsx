@@ -13,10 +13,37 @@ import Button from '../components/ui/Button';
 import StaffingMatrixFields from '../components/StaffingMatrixFields';
 import RecipeCalculator from '../components/handbook/RecipeCalculator';
 import { sampleRecipeEntries } from './recipeFixture';
+import PageAuditSandbox, { auditUser } from './PageAuditSandbox';
 import { createAgentFixture, createSandboxDraftRepository, SAMPLE_WEEK, NEXT_WEEK } from './fixture';
 
 const fixture = createAgentFixture();
 const preview = isAgentSandbox ? new URLSearchParams(location.search).get('preview') : null;
+const auditPath = isAgentSandbox ? new URLSearchParams(location.search).get('audit') : null;
+if (isAgentSandbox && auditPath) {
+  // Agent kiểm tra UI/UX: dữ liệu mẫu đầy đủ, không mạng.
+  fixture.ensureWeeksLoaded = async () => {};
+  fixture.loadAttendanceRange = async () => {};
+  fixture.initializeData = async () => {};
+  fixture.setCurrentWeek = async week => useStore.setState({ currentWeek: week });
+  fixture.user = auditUser(new URLSearchParams(location.search).get('as') || 'employee', fixture.employees);
+  fixture.syncStatus = 'ok';
+  // Cửa hàng thật thường 12–20 người: thêm 10 nhân viên mẫu để thử cuộn/bảng dài như thực tế.
+  const extraNames = ['Giang', 'Hà', 'Khánh', 'Linh', 'Minh', 'Nam', 'Oanh', 'Phúc', 'Quân', 'Trang'];
+  const rota = ['6-14', '14-22', '22-6', 'off', '6-14', '14-22', 'off'];
+  extraNames.forEach((name, i) => {
+    const id = String(990000101 + i);
+    fixture.employees.push({ id, name: `Nguyễn Thị ${name}`, dept: 'TEST01', type: i % 3 ? 'STFT' : 'STPT', role: i % 3 ? 'STFT' : 'STPT', maxH: 48, isActive: true });
+    for (const week of Object.keys(fixture.schedule)) {
+      fixture.schedule[week][id] = Object.fromEntries(WEEK_DAYS.map((d, k) => [d, rota[(k + i) % 7]]));
+    }
+  });
+  // Trường hợp xấu nhất cho header: tên dài tối đa (40 ký tự) + tên đơn vị + logo.
+  fixture.workspaceBranding = {
+    appName: 'Cửa hàng GS25 Nguyễn Thị Minh Khai Q.1 ab'.slice(0, 40), organizationName: 'Công ty TNHH Thương mại Dịch vụ Mẫu',
+    primaryColor: '#4338ca',
+    logoDataUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="%234338ca"/></svg>',
+  };
+}
 if (isAgentSandbox) {
   if (preview) {
     fixture.ensureWeeksLoaded = async () => { if (new URLSearchParams(location.search).has('failSchedule')) throw new Error('Lỗi thử nghiệm'); };
@@ -37,6 +64,7 @@ export default function AgentSandbox() {
   const [open, setOpen] = useState(false);
   const [repository] = useState(() => createSandboxDraftRepository(localStorage));
   if (!isAgentSandbox) return null;
+  if (auditPath) return <PageAuditSandbox path={auditPath} />;
   if (preview?.startsWith('support')) return <MemoryRouter><div className="h-[100dvh] overflow-auto"><Suspense fallback={<p role="status">Đang tải màn hình thử…</p>}><EmployeeSupport /></Suspense></div></MemoryRouter>;
   if (preview) return <MemoryRouter initialEntries={[preview === 'home' ? '/employee/home' : '/']}><div className="h-[100dvh] flex flex-col overflow-hidden"><header className="shrink-0 h-12 bg-white border-b p-3">Lịch Ca · Dữ liệu thử</header><main className="flex-1 min-h-0 min-w-0 overflow-auto"><Suspense fallback={<p role="status">Đang tải màn hình thử…</p>}>{preview === 'home' ? <Routes><Route path="/employee/home" element={<EmployeeHome />} /><Route path="/employee/schedule" element={<EmployeeSchedule />} /></Routes> : preview === 'employee' ? <EmployeeSchedule /> : <Dashboard />}</Suspense></main><nav className="shrink-0 h-16 border-t bg-white p-3">Thanh điều hướng mẫu</nav></div></MemoryRouter>;
   return <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">

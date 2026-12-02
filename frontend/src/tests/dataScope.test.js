@@ -53,14 +53,23 @@ describe('visibleDeptIds', () => {
     { id: 'VN0501', sm_id: '' }
   ];
 
-  it('nv thay CH minh + cac CH cung SM', () => {
+  it('nv chi thay CH minh lam viec, khong thay CH khac cung SM (quyet dinh 02/12/2026)', () => {
     expect(visibleDeptIds({ id: '260716001', dept: 'VN0485' }, stores))
-      .toEqual(['VN0485', 'VN0499']);
+      .toEqual(['VN0485']);
+  });
+
+  it('nv lam 2 CH thay ca 2 CH cua minh', () => {
+    expect(visibleDeptIds({ id: '260716002', dept: 'VN0485, VN0500' }, stores))
+      .toEqual(['VN0485', 'VN0500']);
   });
 
   it('nv cua CH khong co sm_id chi thay CH minh', () => {
     expect(visibleDeptIds({ id: '260716009', dept: 'VN0501' }, stores))
       .toEqual(['VN0501']);
+  });
+
+  it('nv chua gan CH khong thay CH nao', () => {
+    expect(visibleDeptIds({ id: '260716010', dept: '' }, stores)).toEqual([]);
   });
 
   it('OFC/admin thay toan bo', () => {

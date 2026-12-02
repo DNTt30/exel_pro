@@ -74,7 +74,7 @@ function NotificationBellContent({ pushStatus, onPushSubscribe, onPushUnsubscrib
 
   // Tính toán danh sách thông báo thông minh
   const notifications = useMemo(() => {
-    const list = serverNotifications.map(n => ({ ...n, type: 'schedule_update', icon: <CalendarDays size={16} className="text-blue-600" />, bgColor: 'bg-blue-50 border-blue-200', link: isManager ? '/admin/schedule' : '/employee/schedule', time: n.week }));
+    const list = serverNotifications.map(n => ({ ...n, type: 'schedule_update', icon: <CalendarDays size={16} className="text-blue-600" />, bgColor: 'bg-blue-50 border-blue-200', link: isManager ? '/admin/schedule' : `/employee/schedule${n.week ? `?week=${n.week}` : ''}`, time: n.week }));
     if (!user) return list;
 
     if (isAdmin || isManager) {
@@ -300,7 +300,9 @@ function NotificationBellContent({ pushStatus, onPushSubscribe, onPushUnsubscrib
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`relative p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer border ${
+        aria-label={unreadCount > 0 ? `Thông báo (${unreadCount} chưa đọc)` : 'Thông báo'}
+        aria-expanded={isOpen}
+        className={`relative flex items-center justify-center min-h-11 min-w-11 sm:min-h-0 sm:min-w-0 p-1.5 sm:p-2 rounded-xl transition-all cursor-pointer border ${
           isOpen
             ? 'bg-blue-50 text-blue-700 border-blue-200 ring-2 ring-blue-500/20'
             : 'text-slate-600 hover:text-blue-700 hover:bg-blue-50 border-transparent hover:border-blue-100'
@@ -311,7 +313,7 @@ function NotificationBellContent({ pushStatus, onPushSubscribe, onPushUnsubscrib
         {unreadCount > 0 && (
           <span className="absolute top-1 right-1 flex h-4 w-4 pointer-events-none">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-            <span className="relative inline-flex items-center justify-center rounded-full h-4 w-4 bg-red-600 text-white font-mono font-black text-[9px]">
+            <span className="relative inline-flex items-center justify-center rounded-full h-4 w-4 bg-red-600 text-white font-mono font-black text-[10px]">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           </span>
@@ -387,7 +389,7 @@ function NotificationBellContent({ pushStatus, onPushSubscribe, onPushUnsubscrib
                         <h4 className={`text-xs ${!isRead ? 'font-black text-slate-900' : 'font-bold text-slate-700'} truncate`}>
                           {notif.title}
                         </h4>
-                        <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 flex-shrink-0">
+                        <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 flex-shrink-0">
                           {notif.time}
                         </span>
                       </div>

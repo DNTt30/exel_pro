@@ -480,7 +480,7 @@ export default function ImportScheduleModal({ isOpen, onClose, currentWeek }) {
                     {WEEK_DAYS.map(d => (
                       <th key={d} className="p-1.5 text-center w-12 font-mono">
                         <div>{d}</div>
-                        {weekDayDates[d] && <div className="text-[9px] font-normal text-slate-400">{weekDayDates[d]}</div>}
+                        {weekDayDates[d] && <div className="text-[10px] font-normal text-slate-400">{weekDayDates[d]}</div>}
                       </th>
                     ))}
                   </tr>
@@ -491,7 +491,7 @@ export default function ImportScheduleModal({ isOpen, onClose, currentWeek }) {
                       <td className="p-2 font-bold text-slate-800">
                         {row.id}
                         {!row.isExisting && (
-                          <span className="ml-1 text-[9px] font-sans font-extrabold px-1 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                          <span className="ml-1 text-[10px] font-sans font-extrabold px-1 rounded bg-amber-100 text-amber-800 border border-amber-200">
                             Mới
                           </span>
                         )}

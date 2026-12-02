@@ -79,7 +79,7 @@ export default function BrandingPreview({ draft, dirty }) {
                     <CalendarDays size={14} style={{ color: draft.primaryColor }} />
                     <span>Lịch làm việc tuần</span>
                   </div>
-                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[9px] font-bold text-emerald-700">Live</span>
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">Live</span>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 bg-white p-2.5">
@@ -92,9 +92,9 @@ export default function BrandingPreview({ draft, dirty }) {
                   {[0, 1].map(i => (
                     <div key={i} className="mt-1.5 flex items-center justify-between gap-2">
                       <span className="h-2 w-12 rounded bg-slate-200" />
-                      <span className="rounded bg-[#059669] px-1.5 py-0.5 text-[9px] font-bold text-white">6-14</span>
-                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-semibold text-slate-500">OFF</span>
-                      <span className="rounded bg-[#2563eb] px-1.5 py-0.5 text-[9px] font-bold text-white">14-22</span>
+                      <span className="rounded bg-[#059669] px-1.5 py-0.5 text-[10px] font-bold text-white">6-14</span>
+                      <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">OFF</span>
+                      <span className="rounded bg-[#2563eb] px-1.5 py-0.5 text-[10px] font-bold text-white">14-22</span>
                     </div>
                   ))}
                 </div>

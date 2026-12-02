@@ -2,12 +2,14 @@ import { test, expect } from '@playwright/test';
 
 test('lịch cửa hàng mặc định và tiếng Việt đọc được trên mobile', async ({ page }, testInfo) => {
   const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.clock.setFixedTime(new Date('2026-10-22T10:00:00+07:00')); // trang mặc định mở tuần này → khớp dữ liệu mẫu
   await page.goto('/?preview=employee');
   await expect(page.getByTestId('store-schedule-tab')).toHaveAttribute('aria-pressed', 'true', { timeout: 20000 });
   await expect(page.getByRole('button', { name: 'Lịch của tôi', exact: true })).toBeVisible();
   if (testInfo.project.name === 'mobile') {
-    const board = page.getByTestId('store-day-schedule');
-    await board.getByRole('button', { name: 'T2', exact: true }).click();
+    // Bảng cả tuần (02/12/2026): thấy đủ 7 ngày, không phải bấm từng ngày.
+    const board = page.getByTestId('store-week-schedule');
+    for (const d of ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']) await expect(board.getByRole('columnheader', { name: new RegExp(`^${d}`) })).toBeVisible();
     await expect(board.getByRole('row', { name: /Nhân viên mẫu Bình/ })).toContainText('14-22');
     await expect(board.getByRole('row', { name: /Nhân viên mẫu Chi/ })).toContainText('22-6');
     await expect(board.locator('tbody tr')).toHaveCount(5);

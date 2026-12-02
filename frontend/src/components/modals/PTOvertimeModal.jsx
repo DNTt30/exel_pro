@@ -4,16 +4,22 @@ import { useStore } from '../../store/useStore';
 import Modal from './Modal';
 
 import { getShiftCode, getShiftHours, normalizeShift } from '../../utils/shiftHelper';
+import { actualAttendanceValue, timesheetHours } from '../../utils/timesheetValues';
 import { getPayrollCycleDates, getPayrollCycleFromWeek } from '../../data/constants';
 import { Download, AlertTriangle, Users, FileSpreadsheet } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 
-// Ô lịch / mảng trống dùng chung — giữ tham chiếu ổn định cho useMemo & React.memo
-const EMPTY_SCHED = {};
-
 export default function PTOvertimeModal({ isOpen, onClose }) {
-  const { employees, schedule, currentWeek, ensureWeeksLoaded } = useStore(useShallow((s) => ({ employees: s.employees, schedule: s.schedule, currentWeek: s.currentWeek, ensureWeeksLoaded: s.ensureWeeksLoaded })));
-  const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
+  const { employees, schedule, attendance, currentWeek, ensureWeeksLoaded, loadAttendanceRange } = useStore(
+    useShallow((s) => ({
+      employees: s.employees,
+      schedule: s.schedule,
+      attendance: s.attendance,
+      currentWeek: s.currentWeek,
+      ensureWeeksLoaded: s.ensureWeeksLoaded,
+      loadAttendanceRange: s.loadAttendanceRange
+    }))
+  );
 
   const payrollCycle = useMemo(() => getPayrollCycleFromWeek(currentWeek), [currentWeek]);
   const cycleDates = useMemo(
@@ -22,8 +28,15 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
   );
 
   React.useEffect(() => {
-    ensureWeeksLoaded(cycleDates.map(d => d.weekKey)).catch(console.error);
-  }, [cycleDates, ensureWeeksLoaded]);
+    if (!isOpen) return;
+    const uniqueWeeks = [...new Set(cycleDates.map(d => d.weekKey))];
+    ensureWeeksLoaded?.(uniqueWeeks)?.catch?.(console.error);
+    const fromKey = cycleDates[0]?.key;
+    const toKey = cycleDates[cycleDates.length - 1]?.key;
+    if (fromKey && toKey) {
+      loadAttendanceRange?.(fromKey, toKey)?.catch?.(console.error);
+    }
+  }, [isOpen, cycleDates, ensureWeeksLoaded, loadAttendanceRange]);
 
   // Format ca: 14-22 -> 14:00-22:00
   const formatShiftForOFC = (s) => {
@@ -37,33 +50,39 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
     return actual;
   };
 
-  // Lọc và tính toán toàn bộ danh sách nhân viên Part-time
+  // Lọc và tính toán toàn bộ danh sách nhân viên Part-time (không fallback sang currentWeek)
   const { ptOvertimeList, allPTList } = useMemo(() => {
     const ptEmps = employees.filter(e => e.type === 'PARTTIME' || e.type === 'STPT' || (e.role && e.role.includes('PT')));
-    
+
     const analyzed = ptEmps.map(emp => {
-      const empSched = weekSchedule[emp.id] || {};
       let totalHours = 0;
       const dailyShifts = {};
 
       cycleDates.forEach(({ key, weekKey, dayKey }) => {
-        const s = schedule[weekKey]?.[emp.id]?.[dayKey] || empSched[dayKey];
+        const s = schedule?.[weekKey]?.[emp.id]?.[dayKey];
         const parsed = normalizeShift(s);
-        const actual = parsed.confirmed === false ? '' : parsed.shift;
-        
-        if (actual && actual !== 'off') {
-          dailyShifts[key] = formatShiftForOFC(actual);
-          totalHours += getShiftHours(actual);
+        const scheduledShift = parsed.confirmed === false ? '' : parsed.shift;
+        const att = attendance?.[`${emp.id}|${key}`];
+        const attVal = actualAttendanceValue(att);
+
+        if (attVal) {
+          const attH = timesheetHours(attVal);
+          totalHours += attH;
+          dailyShifts[key] = attH > 0 ? (scheduledShift && scheduledShift !== 'off' ? formatShiftForOFC(scheduledShift) : `${attVal}`) : '';
+        } else if (scheduledShift && scheduledShift !== 'off') {
+          dailyShifts[key] = formatShiftForOFC(scheduledShift);
+          totalHours += getShiftHours(scheduledShift);
         } else {
           dailyShifts[key] = '';
         }
       });
 
+      const roundedTotal = Math.round(totalHours * 100) / 100;
       return {
         ...emp,
-        totalHours,
+        totalHours: roundedTotal,
         dailyShifts,
-        isOver91: totalHours > 91
+        isOver91: roundedTotal > 91
       };
     });
 
@@ -71,7 +90,7 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
       ptOvertimeList: analyzed.filter(e => e.isOver91),
       allPTList: analyzed
     };
-  }, [employees, weekSchedule, cycleDates, schedule]);
+  }, [employees, cycleDates, schedule, attendance]);
 
   // Xuất file CSV định dạng chuẩn OFC
   const handleExportOFC_CSV = (listToExport, fileNameSuffix = 'Vuot_91h') => {
@@ -80,7 +99,7 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
 
     listToExport.forEach((emp, idx) => {
       const shiftsStr = cycleDates.map(d => emp.dailyShifts[d.key] || '').join(',');
-      csv += `${idx + 1},${emp.dept || ''},${emp.id || ''},${emp.attendanceCode || ''},${emp.role || emp.type || ''},"${emp.name || ''}",${shiftsStr},${emp.totalHours}\n`;
+      csv += `${idx + 1},"${emp.dept || ''}",${emp.id || ''},${emp.attendanceCode || ''},${emp.role || emp.type || ''},"${emp.name || ''}",${shiftsStr},${emp.totalHours}\n`;
     });
 
     const blob = new Blob(["\uFEFF" + csv], { type: 'text/csv;charset=utf-8;' });
@@ -111,13 +130,13 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
               BÁO CÁO NHÂN SỰ PART-TIME VƯỢT 91H / THÁNG (OFC)
             </h3>
             <p className="text-xs text-rose-100 font-medium mt-0.5">
-              Chu kỳ chấm công: {cycleDates[0]?.display} → {cycleDates[cycleDates.length - 1]?.display} (31 ngày)
+              Chu kỳ chấm công: {cycleDates[0]?.display} → {cycleDates[cycleDates.length - 1]?.display} ({cycleDates.length} ngày)
             </p>
           </div>
         </div>
-        <button 
+        <button
           type="button"
-          onClick={onClose} 
+          onClick={onClose}
           className="text-white/80 hover:text-white p-1.5 rounded-lg hover:bg-white/10 transition-colors font-bold text-sm cursor-pointer"
         >
           ✕
@@ -166,8 +185,8 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
                 <th className="p-2 border-r border-slate-300 text-center">Mã Điểm Danh</th>
                 <th className="p-2 border-r border-slate-300 text-center">Vị Trí</th>
                 <th className="p-2 border-r border-slate-300 text-left sticky left-48 z-20 bg-slate-200">Họ và Tên</th>
-                
-                {/* 31 Cột Ngày */}
+
+                {/* Các Cột Ngày */}
                 {cycleDates.map(d => (
                   <th key={d.key} className="p-1.5 border-r border-slate-300 text-center min-w-[70px] text-[11px] font-mono">
                     {d.display}
@@ -206,7 +225,6 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
                       {emp.name}
                     </td>
 
-                    {/* 31 Ngày Ca Làm Việc */}
                     {cycleDates.map(d => {
                       const shiftVal = emp.dailyShifts[d.key];
                       return (
@@ -220,7 +238,6 @@ export default function PTOvertimeModal({ isOpen, onClose }) {
                       );
                     })}
 
-                    {/* Tổng giờ */}
                     <td className="p-2 text-center font-black text-red-700 bg-red-100 border-l border-red-200 sticky right-0 z-10 text-sm">
                       ⚠️ {emp.totalHours}h
                     </td>

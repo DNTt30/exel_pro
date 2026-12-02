@@ -44,7 +44,7 @@ export function scheduleRegisteredShifts(employees, storeId, options, rules) {
   const locals = employees.filter(emp => emp.dept === storeId && emp.isActive !== false);
   if (!locals.length) throw new Error(`Không tìm thấy nhân viên nào thuộc cửa hàng ${storeId}`);
   if (isWeekLocked(options.scheduleWeeks?.[weekRecordKey(storeId, options.currentWeek)]?.status)) {
-    throw new Error('Tuần đang chờ duyệt hoặc đã duyệt, không thể xếp lại lịch.');
+    throw new Error('Lịch tuần đã chốt, hãy mở lại để sửa trước khi xếp lại.');
   }
   const source = options.existingSchedule || {};
   const weeklyHoursLimit = resolveStoreHoursLimit(storeId, options);

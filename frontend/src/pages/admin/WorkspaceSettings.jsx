@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Save, RefreshCw, Upload, ImagePlus, Check, Loader2, CircleHelp, Trash2, Sparkles, Palette, Mail, Building2 } from 'lucide-react';
+import { Save, RefreshCw, Upload, ImagePlus, Check, AlertTriangle, Loader2, CircleHelp, Trash2, Sparkles, Palette, Mail, Building2 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { BRAND_COLORS, brandingDraft, brandingSchema, canConfigureWorkspace, readBrandLogo } from '../../utils/workspaceBranding';
 import WorkspaceSettingsLayout, { SettingsSection, SettingsHelp, settingsInput, settingsButton } from '../../components/workspace/WorkspaceSettingsLayout';
@@ -279,8 +279,10 @@ export default function WorkspaceSettings() {
                 <Loader2 size={15} className="animate-spin text-indigo-600" />
               ) : dirty ? (
                 <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+              ) : status === 'error' ? (
+                <AlertTriangle size={15} className="text-rose-600" aria-hidden="true" />
               ) : (
-                <Check size={15} className="text-emerald-600" />
+                <Check size={15} className="text-emerald-600" aria-hidden="true" />
               )}
               <span>
                 {imageBusy

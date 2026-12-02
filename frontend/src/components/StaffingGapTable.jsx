@@ -251,19 +251,19 @@ export default function StaffingGapTable({ employees, weekSchedule, filterDept }
 
                     <div className="grid grid-cols-4 gap-1 text-center bg-white/80 p-2 rounded-lg border border-slate-200/60 text-xs">
                       <div>
-                        <span className="text-[9px] text-slate-400 block uppercase font-bold">Cần</span>
+                        <span className="text-[10px] text-slate-400 block uppercase font-bold">Cần</span>
                         <strong className="font-mono text-slate-800">{data.required}</strong>
                       </div>
                       <div>
-                        <span className="text-[9px] text-slate-400 block uppercase font-bold">Tại chỗ</span>
+                        <span className="text-[10px] text-slate-400 block uppercase font-bold">Tại chỗ</span>
                         <strong className="font-mono text-blue-700">{data.actual}</strong>
                       </div>
                       <div>
-                        <span className="text-[9px] text-slate-400 block uppercase font-bold">Chi viện</span>
+                        <span className="text-[10px] text-slate-400 block uppercase font-bold">Chi viện</span>
                         <strong className="font-mono text-orange-600">+{data.support}</strong>
                       </div>
                       <div>
-                        <span className="text-[9px] text-slate-400 block uppercase font-bold">Hiện có</span>
+                        <span className="text-[10px] text-slate-400 block uppercase font-bold">Hiện có</span>
                         <strong className={`font-mono ${isDeficit ? 'text-red-700' : 'text-emerald-700'}`}>
                           {data.total}
                         </strong>

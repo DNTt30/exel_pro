@@ -6,7 +6,7 @@ const ADMIN_GUIDE = [
     steps: [
       'Vào Xếp lịch làm việc, chọn cửa hàng và tuần.',
       'Chọn ca từng ô. OFF = nghỉ, ô trống = chưa xếp.',
-      'SM gửi duyệt tuần (Nháp → Chờ duyệt). AM/Admin duyệt hoặc từ chối. Tuần đã duyệt khóa sửa ô.',
+      'Xếp xong bấm "Chốt lịch": nhân viên nhận thông báo, lịch khóa sửa. Cần sửa thì bấm "Mở lại để sửa" và ghi lý do, sửa xong chốt lại.',
       'Chọn tuần trên thanh công cụ: 8 tuần lịch sử + tuần này + 4 tuần tới. Copy tuần trước vẫn dùng được.',
       'Chi viện: dùng Điều chuyển — không đổi cửa hàng gốc của NV.',
       'Thiếu người: mở Định biên ca. Cuối tuần chỉnh T7–CN riêng.',

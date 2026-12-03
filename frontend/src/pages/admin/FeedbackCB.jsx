@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useStore } from '../../store/useStore';
-import { CheckCircle2, XCircle, Image as ImageIcon } from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import Toolbar from '../../components/Toolbar';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { SHIFTS } from '../../data/initialData';
@@ -9,6 +9,7 @@ import { canPickStore, isBuiltinStoreManager, isAreaManagerFromEmp } from '../..
 import { visibleDeptIds } from '../../utils/dataScope';
 import { parseDateDetails } from '../../utils/dateHelper';
 import { normalizeShift } from '../../utils/shiftHelper';
+import EvidenceLink from '../../components/ui/EvidenceLink';
 import { belongsToStore } from '../../utils/employeeSupport';
 import { useShallow } from 'zustand/react/shallow';
 
@@ -125,9 +126,7 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, s
       {/* Minh chứng */}
       <td className="text-center p-2">
         {fb.imageUrl ? (
-          <a href={fb.imageUrl} target="_blank" rel="noreferrer" className="inline-flex items-center text-xs text-blue-600 hover:underline font-bold">
-            <ImageIcon size={14} className="mr-1"/> Xem ảnh
-          </a>
+          <EvidenceLink url={fb.imageUrl} />
         ) : (
           <span className="text-xs text-slate-400">-</span>
         )}

@@ -2,15 +2,49 @@ import { addDays, mondayOf, vietnamToday, scheduleTotals } from './aiDecisionEng
 import { normalizeShift } from './shiftHelper.js';
 import { WEEK_DAYS } from '../data/constants.js';
 
+// Câu hỏi lịch cá nhân trả lời tại máy, không gọi AI (ổn định, nhanh). Nâng cấp 03/12/2026:
+// nhận nhiều cách hỏi tự nhiên ("mai em có ca không", "thứ 5 tôi làm ca gì", "lịch tuần sau của em", "tuần sau em làm bao nhiêu giờ").
+// Chỉ nhận khi MỌI từ đều thuộc bộ từ về lịch của chính mình → câu có tên người khác hoặc hỏi lẫn việc khác vẫn chuyển cho AI.
+const SELF = new Set(['em', 'toi', 'minh']);
+const ALLOWED = new Set([...SELF, 'hom', 'nay', 'ngay', 'mai', 'kia', 'mot', 'thu', 'hai', 'ba', 'tu', 'nam', 'sau', 'bay', 'chu', 'nhat', 'cn',
+  '2', '3', '4', '5', '6', '7', 'tuan', 'toi', 'lam', 'di', 'co', 'ca', 'may', 'gio', 'gi', 'khong', 'ko', 'k', 'nghi', 'off', 'lich', 'cua',
+  'bao', 'nhieu', 'tieng', 'xep', 'duoc', 'vay', 'nhi', 'a', 'the', 'la', 'nao', 'xem', 'cho', 'oi', 'shift', 'sang', 'chieu', 'dem']);
+const THU = { 2: 0, hai: 0, 3: 1, ba: 1, 4: 2, tu: 2, 5: 3, nam: 3, 6: 4, sau: 4, 7: 5, bay: 5 };
+const normalizeQ = query => String(query || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
+  .replace(/(\d)/g, ' $1 ').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
 export function routePersonalQuery(query, now = new Date()) {
-  const q = query.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const q = normalizeQ(query);
+  const words = q.split(' ').filter(Boolean);
+  if (!words.length || words.length > 14 || !words.some(w => SELF.has(w)) || !words.every(w => ALLOWED.has(w))) return null;
+  // "toi" vừa là "tôi" vừa là "tới" (tuần tới): cần thêm 1 đại từ khác hoặc "toi" đứng ngoài cụm "tuan toi".
+  if (!words.some((w, i) => SELF.has(w) && !(w === 'toi' && words[i - 1] === 'tuan'))) return null;
   const today = vietnamToday(now);
-  // Mixed requests and policy advice remain with the conversational engine.
-  if (/^(?:tuan nay (?:em|toi|minh) (?:lam )?bao nhieu (?:tieng|gio)|(?:em|toi|minh) (?:lam )?bao nhieu (?:tieng|gio) tuan nay)$/.test(q)) return { intent: 'FETCH_USER_HOURS', week: mondayOf(today) };
-  const match = q.match(/^(hom nay|ngay mai|mai) (?:em|toi|minh) (?:lam )?ca (?:may(?: gio)?|gi)$/);
-  if (match) { const date = match[1] === 'hom nay' ? today : addDays(today, 1); return { intent: 'FETCH_USER_SCHEDULE', date, week: mondayOf(date) }; }
+  const thisWeek = mondayOf(today);
+  const nextWeek = / tuan (sau|toi)( |$)/.test(` ${q} `);
+  const week = nextWeek ? addDays(thisWeek, 7) : thisWeek;
+  const hours = /bao nhieu (tieng|gio)/.test(q);
+  const work = /( |^)(ca|lam|di lam|nghi|off|lich)( |$)/.test(q);
+  if (!work && !hours) return null;
+  let date = null;
+  if (/hom nay/.test(q)) date = today;
+  else if (/ngay kia|( |^)mot( |$)/.test(q)) date = addDays(today, 2);
+  else if (/( |^)mai( |$)/.test(q)) date = addDays(today, 1);
+  else if (/chu nhat|( |^)cn( |$)/.test(q)) date = addDays(week, 6);
+  else {
+    const m = q.match(/( |^)thu (2|3|4|5|6|7|hai|ba|tu|nam|sau|bay)( |$)/);
+    if (m) date = addDays(week, THU[m[2]]);
+  }
+  if (hours && !date) return { intent: 'FETCH_USER_HOURS', week };
+  if (date) return { intent: 'FETCH_USER_SCHEDULE', date, week: mondayOf(date) };
+  if (/( |^)tuan( |$)/.test(q) || /( |^)lich( |$)/.test(q)) return { intent: 'FETCH_USER_WEEK', week };
   return null;
 }
+
+const shiftLabel = n => (n.shift === 'off' ? 'nghỉ (OFF)' : !n.shift ? 'chưa được xếp ca'
+  : `${n.confirmed ? 'làm ca' : 'đăng ký ca, chưa xác nhận'} ${n.shift}${n.covering_store ? ` tại ${n.covering_store}` : ''}`);
+const ddmm = iso => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
 export function answerPersonalQuery(route, { user, schedule }) {
   if (!user?.id || user.id === 'admin') return 'Tài khoản này chưa gắn với mã nhân viên để tra lịch cá nhân.';
   if (!Object.hasOwn(schedule, route.week)) return 'Chưa tải được lịch tuần cần tra. Vui lòng thử lại.';
@@ -19,10 +53,14 @@ export function answerPersonalQuery(route, { user, schedule }) {
     const total = scheduleTotals(days);
     return `Tuần ${route.week}, bạn được xếp **${total.hours} giờ** (${total.shifts} ca đã xác nhận). Đây là giờ lịch, chưa phải giờ chấm công.`;
   }
+  if (route.intent === 'FETCH_USER_WEEK') {
+    const total = scheduleTotals(days);
+    const lines = WEEK_DAYS.map((d, i) => `- ${d} ${ddmm(addDays(route.week, i))}: ${shiftLabel(normalizeShift(days[d]))}`);
+    return [`📅 Lịch của bạn tuần ${ddmm(route.week)}–${ddmm(addDays(route.week, 6))}:`, ...lines,
+      `Tổng: **${total.hours} giờ** (${total.shifts} ca đã xác nhận). Xem chi tiết ở mục **Lịch ca**.`].join('\n');
+  }
   const index = Math.round((Date.parse(route.date) - Date.parse(route.week)) / 86400000);
-  const n = normalizeShift(days[WEEK_DAYS[index]]);
-  const label = n.shift === 'off' ? 'nghỉ (OFF)' : !n.shift ? 'chưa được xếp ca' : `${n.confirmed ? 'làm ca' : 'đăng ký ca, chưa xác nhận'} ${n.shift}${n.covering_store ? ` tại ${n.covering_store}` : ''}`;
-  return `Ngày ${route.date}, bạn **${label}**.`;
+  return `Ngày ${route.date} (${WEEK_DAYS[index]}), bạn **${shiftLabel(normalizeShift(days[WEEK_DAYS[index]]))}**.`;
 }
 
 export function triageShelfItem(item, now = new Date()) {

@@ -8,6 +8,8 @@ import { calculateCycleConfirmedHours } from '../../utils/timesheetValues';
 import { getPayrollCycleDates, getPayrollCycleFromWeek, getFeedbackMinDate, isFeedbackDateExpired, parseDateDetails } from '../../utils/dateHelper';
 import ActualShiftField, { isValidActualShift, shiftHours } from '../../components/employee/ActualShiftField';
 import { normalizeShift } from '../../utils/shiftHelper';
+import { compressImage } from '../../utils/compressImage';
+import EvidenceLink from '../../components/ui/EvidenceLink';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from '../../components/ui/toastStore';
 
@@ -69,19 +71,26 @@ export default function EmployeeFeedback() {
     }
   }, [prefill]);
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Dung lượng ảnh tối đa là 5MB!');
+    if (!String(file.type || '').startsWith('image/')) {
+      toast.error('Chỉ gửi được file ảnh (chụp màn hình, ảnh chụp).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImagePreview(reader.result);
-      setImageUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error('Ảnh quá lớn (tối đa 15MB)!');
+      return;
+    }
+    try {
+      // Thu nhỏ trước khi gửi để SM mở xem nhanh (03/12/2026).
+      const dataUrl = await compressImage(file);
+      setImagePreview(dataUrl);
+      setImageUrl(dataUrl);
+    } catch {
+      toast.error('Không đọc được ảnh, thử chọn ảnh khác.');
+    }
   };
 
   const handleRemoveImage = () => {
@@ -569,14 +578,7 @@ export default function EmployeeFeedback() {
                         </td>
                         <td className="p-2 text-center border-r border-slate-300">
                           {fb.imageUrl ? (
-                            <a 
-                              href={fb.imageUrl} 
-                              target="_blank" 
-                              rel="noreferrer" 
-                              className="text-blue-600 hover:underline font-bold inline-flex items-center gap-0.5 text-[11px]"
-                            >
-                              <ImageIcon size={12} /> Xem
-                            </a>
+                            <EvidenceLink url={fb.imageUrl} label="Xem" />
                           ) : (
                             <span className="text-slate-400">-</span>
                           )}

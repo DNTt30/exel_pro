@@ -12,6 +12,7 @@ import { AdminPageSkeleton, EmployeePageSkeleton } from '../ui/Skeleton';
 import CloudSyncBadge from './CloudSyncBadge';
 import AICopilotDrawer from '../ai/AICopilotDrawer';
 import HelpDrawer from '../HelpDrawer';
+import AppFeedbackButton from '../feedback/AppFeedbackButton';
 import { usePWAInstall } from '../../utils/pwaHelper';
 import { usePushNotification } from '../../hooks/usePushNotification';
 import { requiredPasswordPath } from '../../utils/authNavigation';
@@ -242,6 +243,7 @@ export default function AppLayout() {
           </button>
           {/* Nút "Cài App" chỉ để trong menu bên (tránh tràn header trên điện thoại) */}
           <button type="button" aria-label="Hướng dẫn sử dụng" onClick={openHelp} className="hidden sm:flex p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="Hướng dẫn"><HelpCircle size={18} /></button>
+          <AppFeedbackButton />
           <NotificationBell pushStatus={pushStatus} onPushSubscribe={pushSubscribe} onPushUnsubscribe={pushUnsubscribe} />
           <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-100/90 border border-slate-200/80 pl-1 sm:pl-2 pr-1.5 sm:pr-3 py-1 rounded-full ml-0.5 sm:ml-1" title={user?.name}>
             <div className="w-6 h-6 rounded-full bg-slate-700 text-white flex items-center justify-center font-bold text-xs shadow-sm flex-shrink-0">
@@ -345,6 +347,7 @@ export default function AppLayout() {
             >
               <HelpCircle size={14} className="text-blue-300" /> Hướng dẫn sử dụng
             </button>
+            <AppFeedbackButton variant="menu" onOpen={() => setMobileMenuOpen(false)} />
             <button onClick={handleLogout} className="w-full min-h-11 flex items-center gap-2.5 px-3 py-2 rounded-xl text-white/50 hover:text-red-300 hover:bg-white/10 transition-colors text-sm font-semibold cursor-pointer">
               <LogOut size={14} /> Đăng xuất
             </button>

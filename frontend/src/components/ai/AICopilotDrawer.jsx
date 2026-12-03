@@ -18,6 +18,7 @@ import { assistantAgentPlan, runAssistantAgents } from '../../utils/assistantAge
 import { requiredDecisionWeeks } from '../../utils/aiDecisionEngine';
 import { decideAssistantAgent } from '../../services/api';
 import { routePersonalQuery, answerPersonalQuery } from '../../utils/decisionRouting';
+import { answerAppGuide, copilotRoleOf, guideTopics } from '../../utils/copilotGuides';
 import RecipeQuickModal from '../modals/RecipeQuickModal';
 import ConfirmModal from '../modals/ConfirmModal';
 import AnswerFeedback from './AnswerFeedback';
@@ -56,7 +57,7 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
   const initialWelcome = {
     id: 'welcome',
     sender: 'bot',
-    text: `Chào ${firstName}! Mình là TÚ mini 🤖 — Trợ lý Lịch Ca.\nBạn có thể hỏi mình về ca làm việc, chấm công, hạn sử dụng món ăn, hoặc quy định OFC.`
+    text: `Chào ${firstName}! Mình là TÚ mini 🤖 — Trợ lý Lịch Ca.\nBạn có thể hỏi mình về ca làm việc (vd "mai em có ca không", "lịch tuần sau của em"), cách dùng app (đăng ký ca, bù công, nhập date…), hạn sử dụng món ăn hoặc quy định OFC.`
   };
 
   const [messages, setMessages] = useState(() => {
@@ -132,14 +133,22 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
   }, [messages, isTyping]);
 
   const isAdmin = isOpsManager(user);
+  const guideRole = copilotRoleOf(user, isAdmin);
+  // Gợi ý khi AI lỗi / mất mạng: các câu em trả lời được ngay tại máy.
+  const offlineSuggestions = [...(guideRole === 'staff' ? ['Lịch tuần này của tôi'] : []), ...guideTopics(guideRole).slice(0, 5).map(t => `Cách ${t.charAt(0).toLowerCase()}${t.slice(1)}`)];
   const quickPrompts = isAdmin ? [
     '🔍 Quét lỗi & vi phạm lịch tuần',
+    '✅ Cách chốt lịch tuần',
     '📋 Kiểm tra lịch và hạn sử dụng',
     '🕒 Giờ hủy hàng FF & GM',
     '🔄 Có đơn đổi ca nào đang chờ?',
     '🧪 Hóa chất Saraya 6 mã màu'
   ] : [
     '📅 Hôm nay tôi làm ca mấy giờ?',
+    '🗓️ Lịch tuần sau của tôi',
+    '📝 Cách đăng ký ca',
+    '🧾 Cách bù công',
+    '🏷️ Cách nhập date',
     '🕒 Khi nào hủy sandwich & cơm nắm?',
     '🔥 Lò vi sóng chả cá bấm số mấy?',
     '🍲 Công thức nấu súp chả cá cay'
@@ -148,11 +157,13 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
   const handleSend = async (textToSend = null, retryMessageId = null) => {
     const query = (textToSend || inputText).trim();
     if (!query || isTyping || isStreaming || (agentRequestRef.current && !agentRequestRef.current.signal.aborted)) return;
-    if (Date.now() < nextSendAtRef.current) {
+    // Câu trả lời tại máy (hướng dẫn app, lịch cá nhân) không tốn lượt AI → không bắt chờ, kể cả sau khi AI báo quá tải.
+    const localOnly = !!(answerAppGuide(query, guideRole) || routePersonalQuery(query));
+    if (!localOnly && Date.now() < nextSendAtRef.current) {
       setSendNotice(`Vui lòng chờ ${Math.ceil((nextSendAtRef.current - Date.now()) / 1000)} giây rồi gửi tiếp.`);
       return;
     }
-    nextSendAtRef.current = Date.now() + 3000;
+    if (!localOnly) nextSendAtRef.current = Date.now() + 3000;
     setSendNotice('');
 
     const sessionEpoch = useStore.getState()._sessionEpoch;
@@ -200,6 +211,13 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
         model = 'local-clock';
         setMessages(prev => trimMessagesBuffer([...prev, { id: 'ai_' + Date.now(), sender: 'ai', text: aiReply }]));
         return; // finally still records this answer, with no LLM/handbook call.
+      }
+      const guideAnswer = answerAppGuide(query, guideRole);
+      if (guideAnswer) {
+        aiReply = guideAnswer;
+        model = 'local-app-guide';
+        setMessages(prev => trimMessagesBuffer([...prev, { id: 'ai_' + Date.now(), sender: 'ai', text: aiReply }]));
+        return;
       }
       const directoryRoute = routeDirectoryQuery(query);
       if (directoryRoute) {
@@ -250,6 +268,12 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
         aiReply = answerPersonalQuery(route, useStore.getState());
         model = 'local-intent-router';
         setMessages(prev => [...prev, { id: 'ai_' + Date.now(), sender: 'ai', text: aiReply }]);
+      } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        // Mất mạng: không gọi AI (chắc chắn lỗi), nói rõ và gợi ý câu trả lời được tại máy.
+        aiReply = '📴 Đang mất mạng nên em chưa tra Sổ tay / hỏi AI được. Có mạng lại anh/chị hỏi lại nhé.';
+        model = 'offline';
+        err = 'offline';
+        setMessages(prev => trimMessagesBuffer([...prev, { id: 'ai_' + Date.now(), sender: 'ai', text: aiReply, isError: true, retryQuery: query, suggestions: offlineSuggestions }]));
       } else {
         // Tạo placeholder message để stream vào
         const streamMsgId = 'ai_' + Date.now();
@@ -279,7 +303,7 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
             ? 'Gemini tạm thời không khả dụng (503). Anh/chị có thể thử lại sau hoặc tra trực tiếp trong Sổ tay.'
             : err;
           model = 'gemini-error';
-          const aiMsg = { id: 'ai_' + Date.now(), sender: 'ai', text: aiReply, isError: true, retryQuery: temporary ? query : null };
+          const aiMsg = { id: 'ai_' + Date.now(), sender: 'ai', text: aiReply, isError: true, retryQuery: temporary ? query : null, suggestions: offlineSuggestions };
           setMessages(prev => {
             const partial = prev.find(m => m.id === streamMsgId)?.text;
             return trimMessagesBuffer([...prev.filter(m => m.id !== streamMsgId), { ...aiMsg,
@@ -444,6 +468,11 @@ function CopilotConversation({ isOpen, onClose, currentWeek, storeId }) {
                       className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-slate-700 disabled:opacity-50">Thử lại câu hỏi</button>}
                     <a href={`${import.meta.env.BASE_URL}employee/handbook`} onClick={onClose}
                       className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-3 text-slate-700">Mở Sổ tay</a>
+                  </div>}
+                  {isAI && m.isError && m.suggestions?.length > 0 && m.id === messages.at(-1)?.id && <div className="flex flex-wrap gap-1.5" data-testid="ai-local-suggestions">
+                    <span className="w-full text-[11px] text-slate-500">Em trả lời được ngay (không cần mạng/AI):</span>
+                    {m.suggestions.map(sug => <button key={sug} type="button" disabled={isTyping || isStreaming} onClick={() => handleSend(sug)}
+                      className="min-h-10 rounded-full border border-indigo-200 bg-indigo-50 px-3 text-xs font-semibold text-indigo-700 disabled:opacity-50">{sug}</button>)}
                   </div>}
                   {/* Copy button for AI messages */}
                   {isAI && m.text && !m.isError && !isStreamingThis && <AnswerFeedback user={user}

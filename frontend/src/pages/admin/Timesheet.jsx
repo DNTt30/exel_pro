@@ -90,7 +90,7 @@ export default function Timesheet() {
               <h1 className="text-base sm:text-lg font-semibold text-slate-900">Bảng chấm công</h1>
               <p className="text-xs text-slate-500">Kỳ công {cycleDates[0]?.display} – {cycleDates.at(-1)?.display}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
               <MonthPicker cycle value={`${payrollCycle.year}-${String(payrollCycle.month).padStart(2, '0')}`}
                 currentKey={(({ year, month }) => `${year}-${String(month).padStart(2, '0')}`)(getPayrollCycleFromWeek(new Date().toLocaleDateString('sv-SE')))}
                 onChange={key => { const [year, month] = key.split('-').map(Number); setPayrollCycle({ year, month }); }} />

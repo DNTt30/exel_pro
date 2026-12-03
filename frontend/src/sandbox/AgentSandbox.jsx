@@ -70,7 +70,12 @@ if (isAgentSandbox && auditPath) {
     fixture.user = { ...fixture.user, dept: fixture.user.role === 'admin' ? storeId : fixture.user.dept === 'TEST01' ? storeId : fixture.user.dept };
   }
   // Một yêu cầu Bù công mẫu có ca thực tế NV khai (03/12/2026) để thử màn SM đối chiếu.
-  { const e = fixture.employees[1]; fixture.feedbacks = [{ id: 'fb-sample-1', empId: e.id, empName: e.name, name: e.name, dept: String(e.dept).split(',')[0], empRole: e.role, empType: e.type, date: '2026-10-20', shift: '6-16', hours: 10, issue: 'Quên chấm công (In/Out)', reason: 'Quên chấm công (In/Out)', note: 'Ở lại thêm 2 tiếng kiểm hàng', status: 'pending' }, ...(fixture.feedbacks || [])]; }
+  { const e = fixture.employees[1]; fixture.feedbacks = [{ id: 'fb-sample-1', empId: e.id, empName: e.name, name: e.name, dept: String(e.dept).split(',')[0], empRole: e.role, empType: e.type, date: '2026-10-20', shift: '6-16', hours: 10, issue: 'Quên chấm công (In/Out)', reason: 'Quên chấm công (In/Out)', note: 'Ở lại thêm 2 tiếng kiểm hàng', status: 'pending', imageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAP5FDvcfRYWgAAAAAElFTkSuQmCC' }, ...(fixture.feedbacks || [])]; }
+  // Kệ mẫu giao cho NV đầu tiên + SP cũ để thử nhập nhanh bảng date (03/12/2026).
+  { const e = fixture.employees[0]; const store = String(e.dept).split(',')[0];
+    fixture.shelves = [{ id: 'shelf-sample-1', storeId: store, code: 'KE-MAT-1', name: 'Kệ mát trái', assigneeId: e.id, dueDate: '2026-12-10', notifyDays: 3 }];
+    fixture.shelfItems = [{ id: 'item-old-1', shelfId: 'shelf-sample-1', productName: 'Sữa chua Vinamilk', sku: '8934673123456', qty: 4, expiryDate: '2026-12-20' }];
+    fixture.saveShelfItems = async (shelfId, rows) => useStore.setState(st => ({ shelfItems: [...st.shelfItems.filter(i => i.shelfId !== shelfId), ...rows.filter(r => String(r.productName || '').trim()).map((r, i) => ({ ...r, id: `it-${Date.now()}-${i}`, shelfId }))] })); }
   // Trường hợp xấu nhất cho header: tên dài tối đa (40 ký tự) + tên đơn vị + logo.
   fixture.workspaceBranding = {
     appName: 'Cửa hàng GS25 Nguyễn Thị Minh Khai Q.1 ab'.slice(0, 40), organizationName: 'Công ty TNHH Thương mại Dịch vụ Mẫu',

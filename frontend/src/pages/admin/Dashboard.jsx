@@ -10,6 +10,7 @@ import StaffingGapChart from '../../components/charts/StaffingGapChart';
 import KpiCardsGrid from '../../components/dashboard/KpiCardsGrid';
 import MonthConfirmWidget from '../../components/dashboard/MonthConfirmWidget';
 import OverviewVisuals from '../../components/dashboard/OverviewVisuals';
+import AppFeedbackCard from '../../components/dashboard/AppFeedbackCard';
 import { visibleStoresForAdmin } from '../../utils/dataScope';
 import { belongsToStore } from '../../utils/employeeSupport';
 import StoreBreakdownCards from '../../components/dashboard/StoreBreakdownCards';
@@ -20,7 +21,7 @@ import AICopilotAnalyticsWidget from '../../components/dashboard/AICopilotAnalyt
 import { downloadOFCReportXlsx } from '../../utils/exportOFC';
 import { toast } from '../../components/ui/toastStore';
 import { downloadBackupXlsx } from '../../utils/exportBackup';
-import { canPickStore } from '../../lib/authSession';
+import { canPickStore, canManageStoreList } from '../../lib/authSession';
 import { useShallow } from 'zustand/react/shallow';
 import { WEEK_DAYS, formatISODate } from '../../data/constants';
 import WeekPicker from '../../components/schedule/WeekPicker';
@@ -640,6 +641,7 @@ export default function Dashboard() {
           />
 
           <OverviewVisuals employees={currentDeptEmployees} stores={visibleStores} weekSchedule={weekSchedule} scheduleWeeks={scheduleWeeks} week={currentWeek} filterDept={filterDept} />
+          {canManageStoreList(user) && <AppFeedbackCard />}
 
           <MonthConfirmWidget storeId={filterDept} cycleKey={selectedMonthCycle} />
 

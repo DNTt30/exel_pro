@@ -222,3 +222,34 @@ it('counts named staff from the requested authorized store without invoking Gemi
   expect(askGeminiCopilot).not.toHaveBeenCalled();
   expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'local-employee-directory', storeId: 'VN0485' }));
 });
+
+it('answers app how-to questions locally without Gemini', async () => {
+  await mount(); await send('Cách bù công?');
+  expect(container.textContent).toContain('Bù công C&B');
+  expect(askGeminiCopilot).not.toHaveBeenCalled();
+  expect(log).toHaveBeenLastCalledWith(expect.objectContaining({ model: 'local-app-guide', error: null }));
+});
+it('when offline, says so instead of calling Gemini and offers local answers', async () => {
+  const online = Object.getOwnPropertyDescriptor(Navigator.prototype, 'onLine');
+  Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+  try {
+    await mount(); await send('Hủy cơm nắm giờ nào?');
+    expect(container.textContent).toContain('Đang mất mạng');
+    expect(askGeminiCopilot).not.toHaveBeenCalled();
+    const chip = [...container.querySelectorAll('[data-testid=ai-local-suggestions] button')].find(b => b.textContent.startsWith('Cách đăng ký'));
+    expect(chip).toBeTruthy();
+    await act(async () => chip.click());
+    expect(container.textContent).toContain('Đăng ký ca rảnh');
+    expect(askGeminiCopilot).not.toHaveBeenCalled();
+  } finally {
+    delete navigator.onLine;
+    if (online) Object.defineProperty(Navigator.prototype, 'onLine', online);
+  }
+});
+it('local answers are not blocked by the Gemini wait time', async () => {
+  askGeminiCopilot.mockRejectedValueOnce(Object.assign(new Error('Gemini quá tải'), { status: 429, retryAfter: 30 }));
+  await mount(); await send('Hủy cơm nắm giờ nào?');
+  await act(async () => { const input = container.querySelector('input[type=text]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'đổi mật khẩu'); input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await act(async () => container.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(container.textContent).toContain('Đổi mật khẩu:');
+});

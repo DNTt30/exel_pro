@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Trash2, Search, CalendarClock, Save, Eye, X, Pencil } from 'lucide-react';
 import ShelfTriagePanel from '../../components/shelves/ShelfTriagePanel';
 import ShelfBulkAssign from '../../components/shelves/ShelfBulkAssign';
+import ShelfQuickAdd from '../../components/shelves/ShelfQuickAdd';
+import { productCatalog } from '../../utils/quickShelfEntry';
 import { deptIncludes } from '../../utils/shiftHelper';
 import { staffKind } from '../../utils/dashboardOverview';
 import ConfirmModal from '../../components/modals/ConfirmModal';
@@ -451,6 +453,7 @@ export default function ShelfDateBoard() {
               </button>
             </div>
           </div>
+          <ShelfQuickAdd rows={rows} onChange={setRows} catalog={productCatalog((shelfItems || []).filter(i => storeShelves.some(sh => sh.id === i.shelfId)))} />
           <ShelfItemTable rows={rows} onChange={setRows} notifyDays={selected.notifyDays} />
         </div>
       )}

@@ -154,3 +154,24 @@ it('does not leak provider error bodies or permit personal-key CORS', async () =
   expect(preflight.status).toBe(204);
   expect(preflight.headers.get('Access-Control-Allow-Headers')).not.toContain('x-gemini-api-key');
 });
+
+it('falls back once to the configured backup model when the main model stays overloaded', async () => {
+  const fetchImpl = vi.fn(async url => (String(url).includes('backup-flash') ? new Response('{"ok":1}') : new Response('', { status: 503 })));
+  const handler = createChatProxyHandler({ authorize: async () => true, getApiKey: async () => key, fetchImpl, sleep: async () => {}, fallbackModel: 'backup-flash' });
+  const response = await handler(req());
+  expect(response.status).toBe(200);
+  expect(fetchImpl).toHaveBeenCalledTimes(4);
+  expect(String(fetchImpl.mock.calls[3][0])).toContain('/models/backup-flash:');
+});
+it.each([['', 3], ['bad model/../x', 3], [DEFAULT_GEMINI_MODEL, 3]])('ignores missing/invalid/same backup model %s', async (fallbackModel, calls) => {
+  const fetchImpl = vi.fn(async () => new Response('', { status: 503 }));
+  const handler = createChatProxyHandler({ authorize: async () => true, getApiKey: async () => key, fetchImpl, sleep: async () => {}, fallbackModel });
+  expect((await handler(req())).status).toBe(503);
+  expect(fetchImpl).toHaveBeenCalledTimes(calls);
+});
+it('does not switch model for a rejected key', async () => {
+  const fetchImpl = vi.fn(async () => new Response('', { status: 403 }));
+  const handler = createChatProxyHandler({ authorize: async () => true, getApiKey: async () => key, fetchImpl, sleep: async () => {}, fallbackModel: 'backup-flash' });
+  expect((await handler(req())).status).toBe(403);
+  expect(fetchImpl).toHaveBeenCalledTimes(1);
+});

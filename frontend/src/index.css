@@ -291,3 +291,13 @@ table, th, td, .font-mono, .tabular-nums {
     display: block !important;
   }
 }
+
+/* Tôn trọng cài đặt "Giảm chuyển động" của điện thoại: tắt hiệu ứng nhấp nháy/lắc, giữ vòng quay tải */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

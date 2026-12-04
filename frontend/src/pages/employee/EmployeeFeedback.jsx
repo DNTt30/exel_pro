@@ -3,20 +3,21 @@ import { useLocation } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { Send, Image as ImageIcon, Clock, XCircle, AlertTriangle, FileText, History, Sparkles, Search, Upload } from 'lucide-react';
 import StatusBadge from '../../components/ui/StatusBadge';
-import { SHIFTS } from '../../data/initialData';
-import { getShiftCode } from '../../utils/shiftHelper';
-import { getPayrollCycleDates, getPayrollCycleFromWeek } from '../../utils/dateHelper';
+import { formatISODate } from '../../data/constants';
+import { calculateCycleConfirmedHours } from '../../utils/timesheetValues';
+import { getPayrollCycleDates, getPayrollCycleFromWeek, parseDateDetails } from '../../utils/dateHelper';
+import { usePayrollRules } from '../../hooks/usePayrollRules';
+import { compensationMinDate, formatCloseAt, isCycleClosed, salaryReportCycles } from '../../utils/payrollRules';
+import ActualShiftField, { isValidActualShift, shiftHours } from '../../components/employee/ActualShiftField';
+import { normalizeShift } from '../../utils/shiftHelper';
+import { compressImage } from '../../utils/compressImage';
+import EvidenceLink from '../../components/ui/EvidenceLink';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from '../../components/ui/toastStore';
 
-// Ô lịch / mảng trống dùng chung — giữ tham chiếu ổn định cho useMemo & React.memo
-const EMPTY_SCHED = {};
-
 export default function EmployeeFeedback() {
-  const { user, addFeedback, feedbacks, currentWeek, schedule } = useStore(useShallow((s) => ({ user: s.user, addFeedback: s.addFeedback, feedbacks: s.feedbacks, currentWeek: s.currentWeek, schedule: s.schedule })));
+  const { user, addFeedback, feedbacks, currentWeek, schedule, attendance, ensureWeeksLoaded, loadAttendanceRange } = useStore(useShallow((s) => ({ user: s.user, addFeedback: s.addFeedback, feedbacks: s.feedbacks, currentWeek: s.currentWeek, schedule: s.schedule, attendance: s.attendance, ensureWeeksLoaded: s.ensureWeeksLoaded, loadAttendanceRange: s.loadAttendanceRange })));
   const myFeedbacks = feedbacks.filter(fb => fb.empId === user?.id);
-  const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
-  const mySched = weekSchedule[user?.id] || EMPTY_SCHED;
 
   const isPT = user?.type === 'PARTTIME' || user?.type === 'STPT' || (user?.role && user?.role.includes('PT'));
 
@@ -27,34 +28,33 @@ export default function EmployeeFeedback() {
     [payrollCycle]
   );
 
-  const monthTotalHours = useMemo(() => {
-    let total = 0;
-    cycleDates.forEach(d => {
-      const s = schedule[d.weekKey]?.[user?.id]?.[d.dayKey] || mySched[d.dayKey];
-      const actual = getShiftCode(s);
-      if (actual && actual !== 'off') {
-        if (SHIFTS[actual]) total += SHIFTS[actual].hours;
-        else {
-          const match = actual.match(/^(\d+)[hH]?(?:\s*-\s*|\s+)(\d+)[hH]?$/);
-          if (match) {
-            let start = parseInt(match[1], 10);
-            let end = parseInt(match[2], 10);
-            if (end < start) end += 24;
-            total += (end - start);
-          }
-        }
-      }
-    });
-    return total;
-  }, [schedule, mySched, cycleDates, user?.id]);
+  useEffect(() => {
+    const uniqueWeeks = [...new Set(cycleDates.map(d => d.weekKey))];
+    ensureWeeksLoaded?.(uniqueWeeks)?.catch?.(() => {});
+    const fromKey = cycleDates[0]?.key;
+    const toKey = cycleDates[cycleDates.length - 1]?.key;
+    if (fromKey && toKey) loadAttendanceRange?.(fromKey, toKey)?.catch?.(() => {});
+  }, [cycleDates, ensureWeeksLoaded, loadAttendanceRange]);
+  const monthTotalHours = useMemo(() => calculateCycleConfirmedHours({ empId: user?.id, cycleDates, schedule, attendance }), [schedule, attendance, cycleDates, user?.id]);
 
   const isOver91 = isPT && monthTotalHours > 91;
 
   // Form State
-  const [reportType, setReportType] = useState('STANDARD'); // 'STANDARD' hoặc 'PT_OVERTIME'
+  const [sending, setSending] = useState(false);
+  const [reportType, setReportType] = useState('STANDARD'); // 'STANDARD' | 'PT_OVERTIME' | 'SALARY' (báo sai lương sau chốt công)
+  // Quy định chốt công do Admin cài (03/12/2026); chưa tải được thì dùng mặc định 17:30 ngày 10.
+  const payrollRules = usePayrollRules();
+  const salaryCycles = useMemo(() => salaryReportCycles(payrollRules, new Date()), [payrollRules]);
+  const [salaryCycleKey, setSalaryCycleKey] = useState('');
+  const [salaryKind, setSalaryKind] = useState('Thiếu công / thiếu giờ');
+  const [salaryHours, setSalaryHours] = useState('');
+  const [salaryAmount, setSalaryAmount] = useState('');
+  const salaryCycle = salaryCycles.find(c => c.key === salaryCycleKey) || salaryCycles[0] || null;
   const [date, setDate] = useState('');
   const [issue, setIssue] = useState('Quên chấm công (In/Out)');
   const [note, setNote] = useState('');
+  const [actualShift, setActualShift] = useState('');
+  const needsShift = reportType === 'STANDARD' && issue !== 'Khác';
   const [imageUrl, setImageUrl] = useState('');
   const [imagePreview, setImagePreview] = useState('');
 
@@ -81,19 +81,26 @@ export default function EmployeeFeedback() {
     }
   }, [prefill]);
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Dung lượng ảnh tối đa là 5MB!');
+    if (!String(file.type || '').startsWith('image/')) {
+      toast.error('Chỉ gửi được file ảnh (chụp màn hình, ảnh chụp).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setImagePreview(reader.result);
-      setImageUrl(reader.result);
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error('Ảnh quá lớn (tối đa 15MB)!');
+      return;
+    }
+    try {
+      // Thu nhỏ trước khi gửi để SM mở xem nhanh (03/12/2026).
+      const dataUrl = await compressImage(file);
+      setImagePreview(dataUrl);
+      setImageUrl(dataUrl);
+    } catch {
+      toast.error('Không đọc được ảnh, thử chọn ảnh khác.');
+    }
   };
 
   const handleRemoveImage = () => {
@@ -112,7 +119,7 @@ export default function EmployeeFeedback() {
   // QW-1: Tính ngày max cho datepicker — khóa ngày quá hạn chốt công (mùng 10)
   const dateInputMax = useMemo(() => {
     const today = new Date();
-    const todayStr = today.toISOString().split('T')[0];
+    const todayStr = formatISODate(today);
     // Nếu hôm nay > 10: chỉ cho chọn từ ngày 1 tháng này trở đi (không cho chọn tháng trước)
     if (today.getDate() > 10) {
       return todayStr; // max = hôm nay, min sẽ là ngày 1 tháng này
@@ -120,17 +127,7 @@ export default function EmployeeFeedback() {
     return todayStr; // max luôn = hôm nay
   }, []);
 
-  const dateInputMin = useMemo(() => {
-    const today = new Date();
-    // Nếu hôm nay > 10: min = ngày 1 tháng này (chặn chọn tháng trước)
-    if (today.getDate() > 10) {
-      return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
-    }
-    // Nếu hôm nay <= 10: cho phép chọn từ ngày 1 tháng trước (còn trong hạn)
-    const prevMonth = new Date(today.getFullYear(), today.getMonth() - 1, 1);
-    return `${prevMonth.getFullYear()}-${String(prevMonth.getMonth() + 1).padStart(2, '0')}-01`;
-  }, []);
-
+  const dateInputMin = useMemo(() => compensationMinDate(payrollRules, new Date()), [payrollRules]);
   const filteredFeedbacks = useMemo(() => {
     if (!historySearch) return myFeedbacks;
     const s = historySearch.toLowerCase();
@@ -144,60 +141,93 @@ export default function EmployeeFeedback() {
   const handleQuickPTOvertimeFill = () => {
     setReportType('PT_OVERTIME');
     setIssue('Giải trình / Báo bù vượt hạn mức 91h (Part-Time)');
-    setDate(new Date().toISOString().split('T')[0]);
+    setDate(formatISODate(new Date()));
     setOvertimeHours(`${monthTotalHours > 0 ? monthTotalHours : 92}`);
     setNote(`Em làm Part-time có tổng giờ làm trong chu kỳ lương là ${monthTotalHours}h (vượt định mức 91h). Kính gửi C&B và SM duyệt công cho em.`);
   };
 
-  const handleSubmit = (e) => {
+  // Ca trên lịch của ngày được chọn, để NV đối chiếu khi ghi ca thực tế.
+  const dateInfo = useMemo(() => (date ? parseDateDetails(date) : null), [date]);
+  useEffect(() => {
+    if (dateInfo?.weekMonday) ensureWeeksLoaded?.([dateInfo.weekMonday])?.catch?.(() => {});
+  }, [dateInfo?.weekMonday, ensureWeeksLoaded]);
+  const scheduledShift = useMemo(() => {
+    const cell = normalizeShift(dateInfo?.weekMonday ? schedule?.[dateInfo.weekMonday]?.[user?.id]?.[dateInfo.dayKey] : '');
+    return cell.confirmed && cell.shift && cell.shift !== 'off' ? cell.shift : '';
+  }, [dateInfo, schedule, user?.id]);
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (sending) return;
     if (!date && reportType === 'STANDARD') return toast.error('Vui lòng chọn ngày phát sinh lỗi');
-    
-    // Kiểm tra Deadline chốt công mùng 10 hàng tháng
-    if (date) {
-      const selectedDate = new Date(date);
-      const today = new Date();
-      const isPreviousMonth = 
-        selectedDate.getMonth() < today.getMonth() || 
-        selectedDate.getFullYear() < today.getFullYear();
-        
-      if (isPreviousMonth && today.getDate() > 10) {
-        return toast.error('Đã quá hạn chốt dữ liệu (17h30 ngày 10 hàng tháng). Bạn không thể gửi báo cáo cho tháng trước nữa.');
-      }
+    if (reportType === 'SALARY') {
+      if (!salaryCycle) return toast.error('Không còn kỳ lương nào trong thời gian được báo sai lương.');
+      if (!note.trim()) return toast.error('Vui lòng ghi rõ sai chỗ nào (ngày nào, thiếu bao nhiêu)');
+    }
+
+    // Kiểm tra hạn chốt công (Admin cài trong Cài đặt đơn vị)
+    if (reportType === 'STANDARD' && date && isCycleClosed(date, payrollRules, new Date())) {
+      return toast.error(`Kỳ công này đã chốt (${payrollRules.closeTime} ngày ${payrollRules.closeDay} tháng sau). ${payrollRules.salaryReportEnabled ? 'Nếu lương bị sai, chọn "Báo sai lương".' : 'Vui lòng liên hệ SM.'}`);
+    }
+
+    if (needsShift && !isValidActualShift(actualShift)) {
+      return toast.error('Vui lòng chọn ca làm thực tế (giờ vào – giờ ra) để SM đối chiếu');
     }
 
     let finalIssue = issue;
     let finalNote = note;
 
+    let reportDate = date || formatISODate(new Date());
+    let extra = needsShift ? { shift: actualShift, hours: shiftHours(actualShift) } : {};
+    if (reportType === 'SALARY') {
+      // Kỳ đã khóa: ghi ngày cuối kỳ để SM/C&B biết kỳ nào; shift 'SAI_LUONG' → duyệt không sửa lịch.
+      finalIssue = `Báo sai lương kỳ ${salaryCycle.label}: ${salaryKind}`;
+      const diff = [salaryHours && `${salaryHours} giờ`, salaryAmount && `${Number(salaryAmount).toLocaleString('vi-VN')} đ`].filter(Boolean).join(', ');
+      finalNote = `[SAI LƯƠNG kỳ ${salaryCycle.label}] ${salaryKind}${diff ? `. Chênh: ${diff}` : ''}. ${note.trim()}`;
+      reportDate = salaryCycle.end;
+      extra = { shift: 'SAI_LUONG', ...(Number(salaryHours) > 0 ? { hours: Number(salaryHours) } : {}) };
+    }
     if (reportType === 'PT_OVERTIME') {
       finalIssue = 'Giải trình / Báo bù vượt hạn mức 91h (Part-Time)';
       finalNote = `[VƯỢT 91H PT] Tổng giờ: ${overtimeHours}h | Lý do: ${overtimeReason} | Cửa hàng: ${overtimeStore}. ${note ? `Ghi chú thêm: ${note}` : ''}`;
     }
     
-    addFeedback({
+    // Chỉ báo thành công + xóa form khi máy chủ đã nhận (02/12/2026): trước đây không chờ kết quả
+    // nên lỗi mạng vẫn hiện "thành công" và mất nội dung đã gõ.
+    setSending(true);
+    try {
+    await addFeedback({
       empId: user.id,
       empName: user.name,
       dept: user.dept,
       empRole: user.role,
       empType: user.type,
       week: currentWeek,
-      date: date || new Date().toISOString().split('T')[0],
+      date: reportDate,
       issue: finalIssue,
       note: finalNote,
       imageUrl,
+      ...extra,
       isPTOvertime: reportType === 'PT_OVERTIME',
       overtimeHours: reportType === 'PT_OVERTIME' ? parseFloat(overtimeHours) || 0 : undefined
     });
+    } catch {
+      return; // addFeedback đã báo lỗi; giữ nguyên nội dung để gửi lại
+    } finally {
+      setSending(false);
+    }
 
-    // Reset form
     setDate('');
     setNote('');
+    setActualShift('');
+    setSalaryHours('');
+    setSalaryAmount('');
     setImageUrl('');
     toast.success('Đã gửi báo cáo thành công! Vui lòng chờ Quản lý và phòng C&B duyệt.');
   };
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 relative overflow-y-auto p-4 sm:p-6 space-y-6 w-full animate-in fade-in duration-200">
+    <div className="flex flex-col shrink-0 md:shrink md:h-full bg-slate-50 relative md:overflow-y-auto p-4 sm:p-6 space-y-6 w-full animate-in fade-in duration-200">
       
       {/* Header Banner */}
       <div className="bg-white p-5 rounded-2xl shadow-xs border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -221,7 +251,8 @@ export default function EmployeeFeedback() {
         <div className="flex items-center gap-2 px-3.5 py-2 bg-red-50 text-red-800 border border-red-200 rounded-xl text-xs">
           <XCircle size={16} className="text-red-600 flex-shrink-0" />
           <span>
-            Hạn chót chốt công: <strong>17h30 Ngày 10 hàng tháng</strong>
+            Hạn chót chốt công: <strong>{payrollRules.closeTime} ngày {payrollRules.closeDay} tháng sau</strong>
+            {payrollRules.salaryReportEnabled && <> · Đã chốt mà lương sai: chọn <strong>Báo sai lương</strong> (trong {payrollRules.salaryReportDays} ngày)</>}
           </span>
         </div>
       </div>
@@ -280,8 +311,8 @@ export default function EmployeeFeedback() {
             </h3>
             
             {/* Switch Category */}
-            {isPT && (
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
+            {(isPT || salaryCycles.length > 0) && (
+              <div className="flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setReportType('STANDARD')}
@@ -291,7 +322,7 @@ export default function EmployeeFeedback() {
                 >
                   Bù công ca
                 </button>
-                <button
+                {isPT && <button
                   type="button"
                   onClick={() => {
                     setReportType('PT_OVERTIME');
@@ -302,15 +333,50 @@ export default function EmployeeFeedback() {
                   }`}
                 >
                   Vượt 91h PT
-                </button>
+                </button>}
+                {salaryCycles.length > 0 && <button type="button" data-testid="report-type-salary" onClick={() => setReportType('SALARY')}
+                  className={`min-h-9 px-2.5 py-1 rounded font-bold transition-all ${reportType === 'SALARY' ? 'bg-purple-600 shadow-2xs text-white' : 'text-slate-600'}`}>
+                  💰 Báo sai lương
+                </button>}
               </div>
             )}
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             
-            {/* Trường hợp 1: Part-Time Vượt 91h */}
-            {reportType === 'PT_OVERTIME' ? (
+            {/* Trường hợp 0: Báo sai lương sau khi đã chốt công */}
+            {reportType === 'SALARY' && salaryCycle ? (
+              <div className="space-y-3 bg-purple-50/60 p-3.5 rounded-xl border border-purple-200" data-testid="salary-report-form">
+                <p className="text-xs font-bold text-purple-900">💰 Báo sai lương (kỳ công đã chốt). {payrollRules.salaryReportNote}</p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block font-bold text-slate-700">Kỳ lương bị sai *
+                    <select aria-label="Kỳ lương bị sai" value={salaryCycle.key} onChange={e => setSalaryCycleKey(e.target.value)}
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-white">
+                      {salaryCycles.map(c => <option key={c.key} value={c.key}>Kỳ {c.label} ({c.start.slice(8)}/{c.start.slice(5, 7)} – {c.end.slice(8)}/{c.end.slice(5, 7)})</option>)}
+                    </select>
+                  </label>
+                  <label className="block font-bold text-slate-700">Sai chỗ nào *
+                    <select aria-label="Kiểu sai lương" value={salaryKind} onChange={e => setSalaryKind(e.target.value)}
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-white">
+                      <option>Thiếu công / thiếu giờ</option>
+                      <option>Sai giờ đêm / tăng ca</option>
+                      <option>Thiếu phụ cấp / thưởng</option>
+                      <option>Trừ sai</option>
+                      <option>Khác</option>
+                    </select>
+                  </label>
+                  <label className="block font-bold text-slate-700">Số giờ chênh (nếu có)
+                    <input aria-label="Số giờ chênh" type="number" min="0" step="0.5" value={salaryHours} onChange={e => setSalaryHours(e.target.value)} placeholder="VD: 8"
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white" />
+                  </label>
+                  <label className="block font-bold text-slate-700">Số tiền chênh (nếu biết)
+                    <input aria-label="Số tiền chênh" type="number" min="0" step="1000" value={salaryAmount} onChange={e => setSalaryAmount(e.target.value)} placeholder="VD: 200000"
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white" />
+                  </label>
+                </div>
+                <p className="text-[11px] text-purple-800">Hạn báo kỳ {salaryCycle.label}: đến {formatCloseAt(salaryCycle.reportUntil)}. Nên đính kèm ảnh phiếu lương bên dưới.</p>
+              </div>
+            ) : reportType === 'PT_OVERTIME' ? (
               <div className="space-y-3 bg-red-50/50 p-3.5 rounded-xl border border-red-200">
                 <div className="flex items-center gap-1.5 text-red-800 font-bold text-xs">
                   <AlertTriangle size={15} />
@@ -321,7 +387,7 @@ export default function EmployeeFeedback() {
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Tổng giờ thực tế *</label>
                     <div className="relative">
-                      <input 
+                      <input aria-label="Tổng giờ thực tế" 
                         type="number" 
                         step="0.5"
                         required
@@ -336,7 +402,7 @@ export default function EmployeeFeedback() {
 
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Cửa hàng làm tăng ca</label>
-                    <input 
+                    <input aria-label="Cửa hàng làm tăng ca" 
                       type="text" 
                       className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-blue-700 focus:ring-2 focus:ring-blue-500 outline-none bg-white"
                       value={overtimeStore}
@@ -348,7 +414,7 @@ export default function EmployeeFeedback() {
 
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Lý do làm vượt 91h *</label>
-                  <select 
+                  <select aria-label="Lý do làm vượt 91h" 
                     className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white focus:ring-2 focus:ring-red-500 outline-none"
                     value={overtimeReason}
                     onChange={e => setOvertimeReason(e.target.value)}
@@ -367,7 +433,7 @@ export default function EmployeeFeedback() {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Ngày bị lỗi / thiếu công *</label>
-                    <input 
+                    <input aria-label="Ngày bị lỗi / thiếu công" 
                       type="date" 
                       required 
                       min={dateInputMin}
@@ -380,7 +446,7 @@ export default function EmployeeFeedback() {
 
                   <div>
                     <label className="block font-bold text-slate-700 mb-1">Loại vấn đề *</label>
-                    <select 
+                    <select aria-label="Loại vấn đề" 
                       className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white font-semibold text-slate-700"
                       value={issue}
                       onChange={e => setIssue(e.target.value)}
@@ -394,15 +460,16 @@ export default function EmployeeFeedback() {
                     </select>
                   </div>
                 </div>
+                {needsShift && <ActualShiftField key={date} value={actualShift} onChange={setActualShift} scheduledShift={scheduledShift} />}
               </>
             )}
 
             <div>
               <label className="block font-bold text-slate-700 mb-1">Ghi chú chi tiết</label>
-              <textarea 
+              <textarea aria-label="Ghi chú chi tiết" 
                 rows="3"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white"
-                placeholder="Ví dụ: Em có làm ca 6-14 ngày 12/8 nhưng máy chấm công lỗi, SM có xác nhận..."
+                placeholder={reportType === 'SALARY' ? 'Ví dụ: Ngày 14/10 em làm ca 6-14 nhưng phiếu lương không tính, thiếu 8 giờ...' : 'Ví dụ: Em có làm ca 6-14 ngày 12/8 nhưng máy chấm công lỗi, SM có xác nhận...'}
                 value={note}
                 onChange={e => setNote(e.target.value)}
               ></textarea>
@@ -418,7 +485,7 @@ export default function EmployeeFeedback() {
                   <button
                     type="button"
                     onClick={handleRemoveImage}
-                    className="text-[10px] text-red-600 hover:underline flex items-center gap-0.5 cursor-pointer"
+                    className="text-[11px] text-red-600 hover:underline flex items-center gap-0.5 cursor-pointer"
                   >
                     <XCircle size={12} /> Xóa ảnh
                   </button>
@@ -453,7 +520,7 @@ export default function EmployeeFeedback() {
                   </button>
                 </div>
               ) : (
-                <input 
+                <input aria-label="Link ảnh minh chứng (Google Drive / Zalo)" 
                   type="url" 
                   className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white"
                   placeholder="Hoặc dán link Google Drive / Zalo: https://..."
@@ -461,17 +528,18 @@ export default function EmployeeFeedback() {
                   onChange={e => setImageUrl(e.target.value)}
                 />
               )}
-              <p className="text-[10px] text-slate-400 mt-0.5">Ảnh chụp màn hình máy chấm công, phiếu phân ca hoặc tin nhắn xác nhận của SM.</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Ảnh chụp màn hình máy chấm công, phiếu phân ca hoặc tin nhắn xác nhận của SM.</p>
             </div>
 
             <button 
               type="submit" 
-              className={`w-full py-2.5 rounded-xl font-bold text-xs text-white shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
+              disabled={sending}
+              className={`w-full min-h-11 disabled:opacity-60 disabled:cursor-wait py-2.5 rounded-xl font-bold text-xs text-white shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
                 reportType === 'PT_OVERTIME' ? 'bg-red-600 hover:bg-red-700' : 'bg-blue-600 hover:bg-blue-700'
               }`}
             >
               <Send size={15} /> 
-              <span>{reportType === 'PT_OVERTIME' ? 'Gửi Yêu Cầu Xác Nhận Vượt 91H' : 'Gửi Báo Cáo Bù Công'}</span>
+              <span>{sending ? 'Đang gửi…' : reportType === 'PT_OVERTIME' ? 'Gửi Yêu Cầu Xác Nhận Vượt 91H' : 'Gửi Báo Cáo Bù Công'}</span>
             </button>
 
           </form>
@@ -491,7 +559,7 @@ export default function EmployeeFeedback() {
 
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={13} />
-              <input
+              <input aria-label="Tìm phản hồi"
                 type="text"
                 placeholder="Tìm phản hồi..."
                 value={historySearch}
@@ -502,7 +570,7 @@ export default function EmployeeFeedback() {
           </div>
 
           {/* Table */}
-          <div className="overflow-x-auto max-h-[460px]">
+          <div className="overflow-x-auto md:max-h-[460px]">
             <table className="excel-table whitespace-nowrap text-xs w-full">
               <thead>
                 <tr className="bg-slate-200 border-b border-slate-300 font-bold text-slate-700">
@@ -518,8 +586,9 @@ export default function EmployeeFeedback() {
               <tbody className="divide-y divide-slate-200">
                 {filteredFeedbacks.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="p-8 text-center text-slate-400">
-                      <div className="flex flex-col items-center justify-center gap-1.5">
+                    <td colSpan={7} className="p-8 text-center text-slate-600">
+                      {/* Giữ thông báo trống trong khung nhìn khi bảng rộng hơn màn hình điện thoại */}
+                      <div className="sticky left-4 w-[calc(100vw-4rem)] md:static md:w-auto flex flex-col items-center justify-center gap-1.5">
                         <span className="text-2xl">📋</span>
                         <span className="font-bold text-slate-600 text-xs">
                           {historySearch ? 'Không tìm thấy kết quả phù hợp' : 'Bạn chưa có yêu cầu báo bù công nào.'}
@@ -571,14 +640,7 @@ export default function EmployeeFeedback() {
                         </td>
                         <td className="p-2 text-center border-r border-slate-300">
                           {fb.imageUrl ? (
-                            <a 
-                              href={fb.imageUrl} 
-                              target="_blank" 
-                              rel="noreferrer" 
-                              className="text-blue-600 hover:underline font-bold inline-flex items-center gap-0.5 text-[11px]"
-                            >
-                              <ImageIcon size={12} /> Xem
-                            </a>
+                            <EvidenceLink url={fb.imageUrl} label="Xem" />
                           ) : (
                             <span className="text-slate-400">-</span>
                           )}

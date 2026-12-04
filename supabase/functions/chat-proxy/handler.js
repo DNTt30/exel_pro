@@ -20,7 +20,12 @@ async function fetchWithHeaderTimeout(fetchImpl, url, options) {
   finally { clearTimeout(timer); } // Long streamed answers may continue after headers arrive.
 }
 
-export function createChatProxyHandler({ authorize, getApiKey, saveApiKey, validateScope, consumeRequest, fetchImpl = fetch, sleep = wait, random = Math.random }) {
+// Model dự phòng (03/12/2026, tùy chọn qua biến môi trường GEMINI_FALLBACK_MODEL): khi model chính quá tải/hết hạn mức/
+// không khả dụng sau khi đã thử lại, gọi 1 lần sang model dự phòng (hạn mức Gemini tính riêng theo model).
+const fallbackStatuses = new Set([404, 429, 500, 502, 503, 504]);
+const validModelName = name => typeof name === 'string' && /^[a-z0-9][a-z0-9.-]{2,60}$/.test(name);
+
+export function createChatProxyHandler({ authorize, getApiKey, saveApiKey, validateScope, consumeRequest, fetchImpl = fetch, sleep = wait, random = Math.random, fallbackModel = '' }) {
   return async req => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (req.method !== 'POST') return json(405, 'Phương thức không hỗ trợ.');
@@ -80,27 +85,40 @@ export function createChatProxyHandler({ authorize, getApiKey, saveApiKey, valid
           ...(body.systemInstruction?.parts || []).map(p => ({ text: p.text }))] },
         generationConfig: { temperature: 0.2, topP: 0.9, maxOutputTokens: copilotOutputBudget(body.generationConfig?.maxOutputTokens) },
       };
-      const googleUrl = `https://generativelanguage.googleapis.com/v1beta/models/${DEFAULT_GEMINI_MODEL}:${action}${action === 'streamGenerateContent' ? '?alt=sse' : ''}`;
+      const modelUrl = model => `https://generativelanguage.googleapis.com/v1beta/models/${model}:${action}${action === 'streamGenerateContent' ? '?alt=sse' : ''}`;
       // Retry only before forwarding response headers/body, never replay a partial stream.
       // One retry budget on the server serves both streaming and non-streaming clients.
-      let res;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          res = await fetchWithHeaderTimeout(fetchImpl, googleUrl, {
-            signal: req.signal,
-            method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-            body: JSON.stringify(payload),
-          });
-        } catch {
-          if (req.signal.aborted) return json(499, 'Yêu cầu đã hủy.');
-          if (attempt === 2) return json(504, 'Kết nối Google Gemini bị gián đoạn hoặc quá thời gian chờ. Vui lòng thử lại sau.');
+      const callModel = async (model, attempts) => {
+        let res;
+        for (let attempt = 0; attempt < attempts; attempt++) {
+          try {
+            res = await fetchWithHeaderTimeout(fetchImpl, modelUrl(model), {
+              signal: req.signal,
+              method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+              body: JSON.stringify(payload),
+            });
+          } catch {
+            if (req.signal.aborted) return { aborted: true };
+            if (attempt === attempts - 1) return { network: true };
+            await sleep(1000 * 2 ** attempt + Math.floor(random() * 250));
+            continue;
+          }
+          if (!retryableStatuses.has(res.status) || attempt === attempts - 1) break;
+          await res.body?.cancel();
           await sleep(1000 * 2 ** attempt + Math.floor(random() * 250));
-          continue;
         }
-        if (!retryableStatuses.has(res.status) || attempt === 2) break;
-        await res.body?.cancel();
-        await sleep(1000 * 2 ** attempt + Math.floor(random() * 250));
+        return { res };
+      };
+      let result = await callModel(DEFAULT_GEMINI_MODEL, 3);
+      if (result.aborted) return json(499, 'Yêu cầu đã hủy.');
+      const backup = validModelName(fallbackModel) && fallbackModel !== DEFAULT_GEMINI_MODEL ? fallbackModel : '';
+      if (backup && (result.network || fallbackStatuses.has(result.res.status))) {
+        await result.res?.body?.cancel();
+        result = await callModel(backup, 1);
+        if (result.aborted) return json(499, 'Yêu cầu đã hủy.');
       }
+      if (result.network) return json(504, 'Kết nối Google Gemini bị gián đoạn hoặc quá thời gian chờ. Vui lòng thử lại sau.');
+      const { res } = result;
       if (!res.ok) {
         await res.body?.cancel();
         if (res.status === 429) return json(429, 'Gemini đang giới hạn lượt gọi hoặc hết hạn mức. Vui lòng thử lại sau.');

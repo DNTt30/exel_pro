@@ -5,7 +5,7 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'docs/sql_database_catchup_20260928.sql'
+OUTPUT = ROOT / 'scripts/fixtures/sql_database_catchup_20260928.sql'
 VERSIONS = ['20260919000000', '20260920000000', '20260921000000',
             '20260921000001', '20260921000002', '20260923000000',
             '20260924000000', '20260927000000', '20260928000000']
@@ -31,7 +31,7 @@ SELECT pg_advisory_xact_lock(hashtextextended('ofc:database-catchup:20260928',0)
         # Only the OTP migration has transaction wrappers. PL/pgSQL BEGIN has no ;.
         source = re.sub(r'(?im)^(?:BEGIN|COMMIT);\s*$', '', source).strip()
         parts.append(f'-- SOURCE: {files[0].name}\n-- SHA256: {digest}\n{source}\n')
-    parts.append((ROOT / 'docs/sql_database_catchup_checks.sql').read_text(encoding='utf-8'))
+    parts.append((ROOT / 'scripts/fixtures/sql_database_catchup_checks.sql').read_text(encoding='utf-8'))
     parts.append("COMMIT;\nSELECT 'DATABASE_CATCHUP_OK' AS result;\n")
     return '\n'.join(parts)
 

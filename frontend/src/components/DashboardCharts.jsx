@@ -797,7 +797,7 @@ export default function DashboardCharts({
                           <span className="text-xs font-black font-mono text-slate-900 block">
                             {d.totalHours}h
                           </span>
-                          <span className="text-[9px] text-slate-500 font-semibold block">
+                          <span className="text-[10px] text-slate-500 font-semibold block">
                             {d.shiftCount} ca
                           </span>
                         </div>
@@ -896,7 +896,7 @@ export default function DashboardCharts({
                     <div className="flex items-center justify-between">
                       <span className="font-black text-slate-800 text-xs">{m.label}</span>
                       {m.isCurrent && (
-                        <span className="px-1.5 py-0.2 text-[9px] bg-blue-600 text-white rounded font-bold">Đang xem</span>
+                        <span className="px-1.5 py-0.2 text-[10px] bg-blue-600 text-white rounded font-bold">Đang xem</span>
                       )}
                     </div>
                     <span className="text-[10px] text-slate-400 block mt-0.5">{m.cycleLabel}</span>

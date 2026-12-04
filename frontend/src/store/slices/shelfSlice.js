@@ -38,6 +38,25 @@ export const createShelfSlice = (set, get) => ({
     });
     return saved;
   },
+  // NV tự tạo bảng kiểm date cho chính mình (SM dặn miệng, chưa vào app giao). Máy chủ tự gán người tạo.
+  createSelfShelf: async ({ storeId, name, dueDate }) => {
+    const epoch = get()._sessionEpoch;
+    const user = get().user;
+    if (!user?.id) throw new Error('Cần đăng nhập');
+    if (!getUserDepts(user).includes(storeId)) throw new Error('Chỉ tạo được bảng ở cửa hàng bạn đang làm.');
+    const saved = await api.createSelfShelf({ storeId, name, dueDate });
+    if (epoch !== get()._sessionEpoch) return null;
+    set((state) => ({ shelves: [...state.shelves.filter(s => s.id !== saved.id), saved] }));
+    get().appendAdminLog('CREATE_SHELF', saved.id, saved.code, {
+      resourceType: 'shelf',
+      resourceId: saved.id,
+      storeId: saved.storeId || storeId,
+      oldData: null,
+      newData: { name: saved.name, code: saved.code, assigneeId: saved.assigneeId, dueDate: saved.dueDate, createdBy: saved.createdBy },
+      description: `NV tự tạo bảng kiểm date "${saved.name}"`,
+    });
+    return saved;
+  },
   deleteShelf: async (id) => {
     const epoch = get()._sessionEpoch;
     if (!userIsManager(get().user) && get().user?.role !== 'admin') {

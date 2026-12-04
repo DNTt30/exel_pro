@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useStore } from '../../store/useStore';
-import { CheckCircle2, XCircle, Image as ImageIcon } from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import Toolbar from '../../components/Toolbar';
 import StatusBadge from '../../components/ui/StatusBadge';
 import { SHIFTS } from '../../data/initialData';
@@ -8,23 +8,42 @@ import { getRoleBadgeInfo, WEEK_DAYS, formatISODate } from '../../data/constants
 import { canPickStore, isBuiltinStoreManager, isAreaManagerFromEmp } from '../../lib/authSession';
 import { visibleDeptIds } from '../../utils/dataScope';
 import { parseDateDetails } from '../../utils/dateHelper';
+import { normalizeShift } from '../../utils/shiftHelper';
+import EvidenceLink from '../../components/ui/EvidenceLink';
+import { belongsToStore } from '../../utils/employeeSupport';
 import { useShallow } from 'zustand/react/shallow';
 
-const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user }) => {
-  // Tìm thông tin nhân viên theo ID nếu trong feedback bị thiếu tên
+const isCycleOrOvertimeFeedback = (fb) => {
+  if (!fb) return false;
+  if (fb.shift === 'XAC_NHAN_CONG') return true;
+  if (fb.shift === 'SAI_LUONG') return true; // Báo sai lương sau chốt công: không sửa lịch/bảng công đã khóa
+  if (/^\d{4}-\d{2}$/.test(String(fb.date || '').trim())) return true;
+  if (fb.isPTOvertime) return true;
+  if (String(fb.note || '').startsWith('[VƯỢT 91H PT]')) return true;
+  if (String(fb.issue || '').includes('91h')) return true;
+  return false;
+};
+
+const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, schedule }) => {
   const emp = useMemo(() => employees.find(e => e.id === fb.empId), [employees, fb.empId]);
   const empName = fb.empName || fb.name || emp?.name || 'Chưa cập nhật';
   const dept = fb.dept || emp?.dept || '-';
   const badgeInfo = getRoleBadgeInfo(fb.empRole || fb.empType || emp?.role || emp?.type);
 
-  // Tự động phân tích Thứ và Tuần từ ngày bị lỗi
+  const nonShiftRequest = useMemo(() => isCycleOrOvertimeFeedback(fb), [fb]);
+  const isCycleConfirm = fb?.shift === 'XAC_NHAN_CONG' || /^\d{4}-\d{2}$/.test(String(fb?.date || '').trim());
   const dateDetails = useMemo(() => parseDateDetails(fb.date), [fb.date]);
-  
+
   const [targetDay, setTargetDay] = useState(dateDetails.dayKey);
-  const [newShift, setNewShift] = useState(fb.shift || '6-14');
+  // Ca thực tế NV khai khi tạo yêu cầu (03/12/2026): điền sẵn để SM chỉ đối chiếu và duyệt.
+  const isSalaryReport = fb.shift === 'SAI_LUONG';
+  const reportedShift = fb.shift && !['XAC_NHAN_CONG', 'SAI_LUONG'].includes(fb.shift) ? fb.shift : '';
+  const [newShift, setNewShift] = useState(reportedShift || '6-14');
+  const shiftOptions = useMemo(() => [...new Set([...(reportedShift ? [reportedShift] : []), ...Object.keys(SHIFTS)])], [reportedShift]);
+  const scheduledCell = normalizeShift(dateDetails.weekMonday ? schedule?.[dateDetails.weekMonday]?.[fb.empId]?.[dateDetails.dayKey] : '');
+  const scheduledShift = scheduledCell.confirmed && scheduledCell.shift ? scheduledCell.shift : '';
   const [resolutionNote, setResolutionNote] = useState('');
 
-  // Tự động cập nhật targetDay khi dateDetails thay đổi
   useEffect(() => {
     if (dateDetails.dayKey) {
       setTargetDay(dateDetails.dayKey);
@@ -32,13 +51,12 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
   }, [dateDetails.dayKey]);
 
   const handleResolve = (action) => {
-    // Chống tự duyệt: SM/Admin không xét yêu cầu do chính mình gửi
     if (fb.empId && user?.id && fb.empId === user.id) {
       alert('Bạn không thể tự duyệt yêu cầu của chính mình. Hãy nhờ quản lý cấp trên xử lý.');
       return;
     }
     let shiftData = null;
-    if (action === 'approved' && newShift) {
+    if (action === 'approved' && !nonShiftRequest && newShift && dateDetails.weekMonday) {
       shiftData = {
         week: dateDetails.weekMonday || fb.week || currentWeek,
         empId: fb.empId,
@@ -54,7 +72,7 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
       <td className="text-center text-slate-400 font-mono text-xs p-2">{idx + 1}</td>
       <td className="text-center font-bold text-blue-700 text-xs p-2">{dept}</td>
       <td className="text-center font-mono text-xs font-bold text-slate-700 p-2">{fb.empId}</td>
-      
+
       {/* Họ và Tên Nhân Viên */}
       <td className="p-2">
         <div className="font-bold text-slate-800 text-xs leading-snug">{empName}</div>
@@ -67,22 +85,46 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
         </span>
       </td>
 
-      {/* Ngày bị lỗi - Tự động hiển thị Thứ rõ ràng */}
+      {/* Ngày bị lỗi hoặc Chu kỳ đối chiếu */}
       <td className="text-center p-2 whitespace-nowrap">
-        <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md" title={`${dateDetails.dayLabel}, ngày ${dateDetails.formattedDate}`}>
-          <span className="font-extrabold text-blue-700 bg-blue-100/80 px-1 rounded text-[11px]">{dateDetails.dayKey}</span>
-          <span className="font-mono text-xs font-semibold text-slate-700">{dateDetails.formattedDate}</span>
-        </div>
+        {isSalaryReport ? (
+          <span className="inline-flex items-center gap-1 bg-purple-50 border border-purple-200 text-purple-800 px-2 py-1 rounded-md text-xs font-bold">
+            Kỳ lương {String(fb.date || '').slice(5, 7)}/{String(fb.date || '').slice(0, 4)}
+          </span>
+        ) : isCycleConfirm ? (
+          <span className="inline-flex items-center gap-1 bg-indigo-50 border border-indigo-200 text-indigo-800 px-2 py-1 rounded-md text-xs font-bold">
+            Chu kỳ {fb.date}
+          </span>
+        ) : (
+          <div className="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 px-2 py-1 rounded-md" title={`${dateDetails.dayLabel}, ngày ${dateDetails.formattedDate}`}>
+            <span className="font-extrabold text-blue-700 bg-blue-100/80 px-1 rounded text-[11px]">{dateDetails.dayKey}</span>
+            <span className="font-mono text-xs font-semibold text-slate-700">{dateDetails.formattedDate}</span>
+          </div>
+        )}
       </td>
 
       {/* Vấn đề / Lý do */}
       <td className="text-xs p-2">
-        {(fb.isPTOvertime || (fb.issue && fb.issue.includes('91h'))) ? (
+        {isSalaryReport ? (
+          <span className="inline-flex items-center gap-1 text-purple-800 bg-purple-100 px-2 py-0.5 rounded-full text-[11px] font-black" data-testid={`fb-salary-${fb.id}`}>
+            💰 {fb.issue || fb.reason || 'Báo sai lương'}{fb.hours ? ` · chênh ${fb.hours}h` : ''}
+          </span>
+        ) : (fb.isPTOvertime || (fb.issue && fb.issue.includes('91h')) || String(fb.note || '').startsWith('[VƯỢT 91H PT]')) ? (
           <span className="inline-flex items-center gap-1 text-red-700 bg-red-100 px-2 py-0.5 rounded-full text-[11px] font-black">
-            <span>⚠️</span> {fb.issue}
+            <span>⚠️</span> {fb.issue || 'Giải trình vượt 91h PT'}
+          </span>
+        ) : isCycleConfirm ? (
+          <span className="inline-flex items-center gap-1 text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full text-[11px] font-bold">
+            {fb.status === 'confirmed' ? 'Xác nhận đủ công chu kỳ' : (fb.reason || 'Báo chênh lệch công chu kỳ')}
           </span>
         ) : (
           <span className="font-semibold text-slate-800">{fb.issue || fb.reason || 'Báo bù / Đổi ca'}</span>
+        )}
+        {!nonShiftRequest && (reportedShift || scheduledShift) && (
+          <div className="mt-1 flex flex-wrap gap-1 text-[11px]" data-testid={`fb-shift-compare-${fb.id}`}>
+            <span className="whitespace-nowrap rounded bg-blue-100 px-1.5 py-0.5 font-bold text-blue-800">Làm thực tế: {reportedShift || '—'}{fb.hours ? ` (${fb.hours}h)` : ''}</span>
+            <span className={`whitespace-nowrap rounded px-1.5 py-0.5 font-bold ${scheduledShift && reportedShift && scheduledShift !== reportedShift ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700'}`}>Lịch: {scheduledShift === 'off' ? 'OFF' : scheduledShift || 'chưa có'}</span>
+          </div>
         )}
       </td>
 
@@ -94,9 +136,7 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
       {/* Minh chứng */}
       <td className="text-center p-2">
         {fb.imageUrl ? (
-          <a href={fb.imageUrl} target="_blank" rel="noreferrer" className="inline-flex items-center text-xs text-blue-600 hover:underline font-bold">
-            <ImageIcon size={14} className="mr-1"/> Xem ảnh
-          </a>
+          <EvidenceLink url={fb.imageUrl} />
         ) : (
           <span className="text-xs text-slate-400">-</span>
         )}
@@ -111,52 +151,56 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
       <td className="p-2 align-middle min-w-[280px]">
         {fb.status === 'pending' ? (
           <div className="flex gap-1.5 items-center bg-white p-1.5 rounded-lg border border-slate-200 shadow-2xs">
-            {/* Dropdown Thứ - Tự động chọn đúng thứ từ ngày bị lỗi */}
-            <div className="relative" title={`Tự động xác định: ${dateDetails.dayLabel}`}>
-              <select 
-                className="bg-blue-50 border border-blue-300 rounded text-xs px-1.5 py-1 outline-none font-bold text-blue-800 focus:ring-1 focus:ring-blue-500 cursor-pointer"
-                value={targetDay} 
-                onChange={e => setTargetDay(e.target.value)}
-              >
-                {WEEK_DAYS.map(d => (
-                  <option key={d} value={d}>
-                    {d} {d === dateDetails.dayKey ? '📍' : ''}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {nonShiftRequest ? (
+              <span className="text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-1 rounded whitespace-nowrap">
+                {isSalaryReport ? 'Xác nhận đúng → chuyển C&B điều chỉnh (không sửa công đã chốt)' : 'Chỉ duyệt xác nhận (không ghi đè ca)'}
+              </span>
+            ) : (
+              <>
+                <div className="relative" title={`Tự động xác định: ${dateDetails.dayLabel}`}>
+                  <select
+                    className="bg-blue-50 border border-blue-300 rounded text-xs px-1.5 py-1 outline-none font-bold text-blue-800 focus:ring-1 focus:ring-blue-500 cursor-pointer"
+                    value={targetDay}
+                    onChange={e => setTargetDay(e.target.value)}
+                  >
+                    {WEEK_DAYS.map(d => (
+                      <option key={d} value={d}>
+                        {d} {d === dateDetails.dayKey ? '📍' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            {/* Dropdown Ca Mới */}
-            <select
-              className="bg-slate-50 border border-slate-300 rounded text-xs px-1.5 py-1 outline-none font-semibold text-slate-700 focus:border-blue-500 cursor-pointer w-20"
-              value={newShift}
-              onChange={e => setNewShift(e.target.value)}
-            >
-              {Object.keys(SHIFTS).map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
+                <select
+                  className="bg-slate-50 border border-slate-300 rounded text-xs px-1.5 py-1 outline-none font-semibold text-slate-700 focus:border-blue-500 cursor-pointer min-w-20"
+                  value={newShift}
+                  onChange={e => setNewShift(e.target.value)}
+                >
+                  {shiftOptions.map(s => (
+                    <option key={s} value={s}>{s}{s === reportedShift ? ' (NV khai)' : ''}</option>
+                  ))}
+                </select>
+              </>
+            )}
 
-            {/* Ghi chú duyệt */}
-            <input 
-              type="text" 
-              placeholder="Ghi chú..." 
+            <input
+              type="text"
+              placeholder="Ghi chú..."
               className="bg-slate-50 border border-slate-300 rounded text-xs px-2 py-1 outline-none flex-1 focus:border-blue-500 min-w-[80px]"
-              value={resolutionNote} 
+              value={resolutionNote}
               onChange={e => setResolutionNote(e.target.value)}
               onKeyDown={e => e.key === 'Enter' && handleResolve('approved')}
             />
 
-            {/* Nút Duyệt & Từ Chối */}
-            <button 
-              onClick={() => handleResolve('approved')} 
-              title={`Duyệt ca ${newShift} vào ${targetDay} (Tuần ${dateDetails.weekMonday || currentWeek})`}
+            <button
+              onClick={() => handleResolve('approved')}
+              title={nonShiftRequest ? 'Xác nhận đã xử lý yêu cầu này' : `Duyệt ca ${newShift} vào ${targetDay} (Tuần ${dateDetails.weekMonday || currentWeek})`}
               className="flex items-center justify-center bg-emerald-50 text-emerald-600 hover:bg-emerald-600 hover:text-white p-1 rounded transition-colors cursor-pointer"
             >
               <CheckCircle2 size={16} strokeWidth={2.5} />
             </button>
-            <button 
-              onClick={() => handleResolve('rejected')} 
+            <button
+              onClick={() => handleResolve('rejected')}
               title="Từ chối phản hồi"
               className="flex items-center justify-center bg-red-50 text-red-600 hover:bg-red-600 hover:text-white p-1 rounded transition-colors cursor-pointer"
             >
@@ -165,7 +209,10 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
           </div>
         ) : (
           <div className="text-xs text-slate-600 px-2 flex items-center h-full">
-            <span className="font-semibold mr-1">{fb.status === 'approved' ? 'Phản hồi:' : 'Lý do từ chối:'}</span> {fb.resolutionNote || 'Đã xử lý'}
+            <span className="font-semibold mr-1">
+              {fb.status === 'confirmed' ? 'Trạng thái:' : fb.status === 'approved' ? 'Phản hồi:' : 'Lý do từ chối:'}
+            </span>{' '}
+            {fb.status === 'confirmed' ? 'Nhân viên đã xác nhận công' : (fb.resolutionNote || 'Đã xử lý')}
           </div>
         )}
       </td>
@@ -174,7 +221,7 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user })
 };
 
 export default function FeedbackCB() {
-  const { feedbacks, resolveFeedback, user, stores, employees, currentWeek } = useStore(useShallow((s) => ({ feedbacks: s.feedbacks, resolveFeedback: s.resolveFeedback, user: s.user, stores: s.stores, employees: s.employees, currentWeek: s.currentWeek })));
+  const { feedbacks, resolveFeedback, user, stores, employees, currentWeek, schedule, ensureWeeksLoaded } = useStore(useShallow((s) => ({ feedbacks: s.feedbacks, resolveFeedback: s.resolveFeedback, user: s.user, stores: s.stores, employees: s.employees, currentWeek: s.currentWeek, schedule: s.schedule, ensureWeeksLoaded: s.ensureWeeksLoaded })));
   const pickStore = canPickStore(user);
   const restrictStores = !isBuiltinStoreManager(user) && !isAreaManagerFromEmp(user);
 
@@ -184,20 +231,25 @@ export default function FeedbackCB() {
   const [toDate, setToDate] = useState('');
   const [search, setSearch] = useState('');
 
-  // SM nhieu cua hang: cho phep chuyen trong pham vi sm_id thay vi ep CH goc
+  // Tải lịch các tuần có yêu cầu đang chờ để so "ca thực tế NV khai" với "ca trên lịch".
+  const pendingWeeks = useMemo(() => [...new Set((feedbacks || []).filter(fb => fb.status === 'pending').map(fb => parseDateDetails(fb.date).weekMonday).filter(Boolean))].sort().join(','), [feedbacks]);
+  useEffect(() => {
+    if (pendingWeeks) ensureWeeksLoaded?.(pendingWeeks.split(','))?.catch?.(() => {});
+  }, [pendingWeeks, ensureWeeksLoaded]);
+
   const allowedDepts = useMemo(() => new Set(visibleDeptIds(user, stores)), [user, stores]);
   const effectiveFilterDept = pickStore
     ? (filterDept === 'ALL' || allowedDepts.has(filterDept) ? filterDept : 'ALL')
     : (allowedDepts.has(filterDept) ? filterDept : [...allowedDepts][0] || '');
 
-  // Khong tu duyet: an yeu cau do chinh minh gui khoi hang doi
   const ownPendingCount = feedbacks.filter(fb => fb.empId === user?.id && fb.status === 'pending').length;
   const filteredFeedbacks = feedbacks.filter(fb => {
     const emp = employees.find(e => e.id === fb.empId);
     const dept = fb.dept || emp?.dept || '';
+    const deptTokens = String(dept).split(',').map(d => d.trim()).filter(Boolean);
     if (fb.empId === user?.id && fb.status === 'pending') return false;
-    if (restrictStores && !allowedDepts.has(dept)) return false;
-    if (effectiveFilterDept !== 'ALL' && dept !== effectiveFilterDept) return false;
+    if (restrictStores && !deptTokens.some(d => allowedDepts.has(d))) return false;
+    if (effectiveFilterDept !== 'ALL' && !belongsToStore(dept, effectiveFilterDept)) return false;
     if (filterStatus !== 'ALL' && fb.status !== filterStatus) return false;
     if (fromDate || toDate) {
       const date = parseDateDetails(fb.date).dateObj;
@@ -215,13 +267,13 @@ export default function FeedbackCB() {
   });
 
   return (
-    <div className="flex flex-col h-full bg-slate-50 relative">
+    <div className="flex flex-col min-h-full md:h-full shrink-0 md:shrink bg-slate-50 relative">
       {ownPendingCount > 0 && (
         <div className="mx-3 mt-3 px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-700 font-semibold">
           Bạn đang có {ownPendingCount} yêu cầu của chính mình — hệ thống ẩn khỏi hàng đợi này, chờ ADMIN/quản lý cấp trên xử lý.
         </div>
       )}
-      <Toolbar 
+      <Toolbar
         search={search} setSearch={setSearch}
         filterDept={effectiveFilterDept} setFilterDept={setFilterDept}
         showWeekPicker={false}
@@ -229,7 +281,7 @@ export default function FeedbackCB() {
         rightActions={
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold text-slate-600">Trạng thái:</span>
-            <select 
+            <select
               aria-label="Trạng thái bù công"
               className="border border-slate-300 rounded px-2 py-1 text-xs outline-none focus:ring-1 focus:ring-blue-500 bg-white cursor-pointer"
               value={filterStatus}
@@ -238,6 +290,7 @@ export default function FeedbackCB() {
               <option value="ALL">Tất cả</option>
               <option value="pending">Chờ duyệt</option>
               <option value="approved">Đã duyệt</option>
+              <option value="confirmed">Đã xác nhận công</option>
               <option value="rejected">Từ chối</option>
             </select>
           </div>
@@ -272,9 +325,10 @@ export default function FeedbackCB() {
         <span>C&B chốt dữ liệu Feedback lương vào 17h30 ngày 10 hằng tháng. Vui lòng kiểm tra và xử lý toàn bộ báo cáo trước thời hạn này.</span>
       </div>
 
-      <div className="flex-1 overflow-auto bg-slate-100 p-2">
+      <div className="flex-1 min-h-[18rem] md:min-h-0 overflow-auto bg-slate-100 p-2">
+        <p className="lg:hidden pb-1.5 text-xs text-slate-500">Kéo ngang để xem đủ cột →</p>
         <div className="bg-white shadow border border-slate-300 inline-block min-w-full rounded-lg">
-          <table className="excel-table">
+          <table aria-label="Danh sách báo bù công" className="excel-table min-w-[820px]">
             <thead className="sticky top-0 z-20 bg-slate-200 shadow-2xs">
               <tr className="bg-slate-200 border-b border-slate-300 font-bold text-slate-700 text-xs">
                 <th className="w-12 text-center">STT</th>
@@ -293,23 +347,24 @@ export default function FeedbackCB() {
             <tbody>
               {filteredFeedbacks.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="text-center p-8 text-slate-400">
-                    <div className="flex flex-col items-center justify-center gap-1">
+                  <td colSpan={11} className="text-center p-8 text-slate-600">
+                    <div className="sticky left-4 w-[calc(100vw-4rem)] md:static md:w-auto flex flex-col items-center justify-center gap-1">
                       <span className="text-2xl">📋</span>
-                      <span className="font-medium text-xs">Không có dữ liệu báo cáo nào phù hợp</span>
+                      <span className="font-medium text-sm">Không có dữ liệu báo cáo nào phù hợp</span>
                     </div>
                   </td>
                 </tr>
               ) : (
                 filteredFeedbacks.map((fb, idx) => (
-                  <FeedbackRow 
-                    key={fb.id} 
-                    fb={fb} 
-                    idx={idx} 
+                  <FeedbackRow
+                    key={fb.id}
+                    fb={fb}
+                    idx={idx}
                     resolveFeedback={resolveFeedback}
                     employees={employees}
                     currentWeek={currentWeek}
                     user={user}
+                    schedule={schedule}
                   />
                 ))
               )}

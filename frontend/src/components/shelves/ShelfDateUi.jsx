@@ -1,5 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import { expiryToneClass, itemExpiryStatus } from '../../utils/shelfExpiry';
+import { checkDuplicates, codeKey, mergeDuplicateRows } from '../../utils/quickShelfEntry';
 
 export const FIELD_CLS = 'w-full mt-1 border border-slate-200 rounded-xl px-3 py-2.5 text-sm bg-white outline-none focus:ring-2 focus:ring-blue-500';
 
@@ -48,9 +49,21 @@ export function ExpiryAlertBanner({ alerts }) {
 
 export function ShelfItemTable({ rows, onChange, notifyDays }) {
   const patch = (idx, field, value) => onChange(rows.map((r, i) => i === idx ? { ...r, [field]: value } : r));
+  const { dupRows, nameConflicts, multiDate } = checkDuplicates(rows);
   return (
     <>
-      <p className="text-xs text-slate-500 mb-2">Cùng SP 2 hạn khác nhau → điền cả HSD 1 và HSD 2 trên cùng dòng. Cảnh báo lấy hạn sớm hơn.</p>
+      <p className="text-xs text-slate-500 mb-2">Cùng mã nhiều hạn → mỗi hạn 1 dòng để ghi đúng số lượng từng hạn. Cảnh báo lấy hạn sớm nhất.</p>
+      {dupRows.size > 0 && (
+        <div role="alert" data-testid="dup-warning" className="mb-2 flex flex-wrap items-center gap-2 rounded-xl border border-amber-300 bg-amber-50 p-2 text-sm font-semibold text-amber-900">
+          <span>⚠ {dupRows.size} dòng trùng cả mã lẫn hạn (tô vàng).</span>
+          <button type="button" data-testid="dup-merge" onClick={() => onChange(mergeDuplicateRows(rows))} className="min-h-10 rounded-lg bg-amber-600 px-3 font-black text-white">Gộp lại, cộng số lượng</button>
+        </div>
+      )}
+      {nameConflicts.length > 0 && (
+        <p role="alert" data-testid="name-conflict" className="mb-2 rounded-xl border border-rose-200 bg-rose-50 p-2 text-sm font-semibold text-rose-800">
+          ⚠ Cùng 6 số cuối nhưng khác tên, kiểm tra lại mã: {nameConflicts.map(c => `…${c.key} (${c.names.join(' / ')})`).join('; ')}
+        </p>
+      )}
       <div className="overflow-auto border border-slate-300 rounded-lg">
         <table className="w-full text-sm min-w-[820px] border-collapse bg-white">
           <thead>
@@ -67,13 +80,14 @@ export function ShelfItemTable({ rows, onChange, notifyDays }) {
           </thead>
           <tbody>
             {rows.map((row, idx) => (
-              <tr key={row.key} className="border-b border-slate-300 hover:bg-slate-50 focus-within:bg-blue-50/40">
+              <tr key={row.key} data-dup={dupRows.has(idx) || undefined} className={`border-b border-slate-300 focus-within:bg-blue-50/40 ${dupRows.has(idx) ? 'bg-amber-100' : 'hover:bg-slate-50'}`}>
                 <td className="py-1 px-2 text-slate-500 text-center bg-slate-50 border-r border-slate-300">{idx + 1}</td>
                 <td className="p-0 border-r border-slate-300">
                   <input className="w-full h-full px-2 py-2 outline-none bg-transparent focus:ring-inset focus:ring-2 focus:ring-blue-500 font-semibold text-slate-800" value={row.productName} onChange={e => patch(idx, 'productName', e.target.value)} placeholder="Nhập tên..." />
                 </td>
                 <td className="p-0 border-r border-slate-300">
                   <input className="w-full h-full px-2 py-2 outline-none bg-transparent focus:ring-inset focus:ring-2 focus:ring-blue-500 font-mono text-xs text-slate-600 uppercase" value={row.sku} onChange={e => patch(idx, 'sku', e.target.value)} placeholder="Mã..." />
+                  {multiDate.get(codeKey(row.sku)) > 1 && <span className="block px-2 pb-1 text-[11px] font-bold text-blue-700">…{codeKey(row.sku)} · {multiDate.get(codeKey(row.sku))} hạn</span>}
                 </td>
                 <td className="p-0 border-r border-slate-300">
                   <input type="number" min="0" className="w-full h-full px-2 py-2 outline-none bg-transparent focus:ring-inset focus:ring-2 focus:ring-blue-500 text-center font-bold" value={row.qty} onChange={e => patch(idx, 'qty', e.target.value)} />

@@ -49,7 +49,16 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         try {
-          const response = await fetch(req);
+          // Mạng chập chờn: quá 4 giây chưa có trang mà máy đã có bản lưu thì mở bản lưu ngay
+          // (nhân viên vẫn xem được lịch). Chưa có bản lưu thì tiếp tục chờ mạng.
+          const network = fetch(req);
+          const timedOut = Symbol('timeout');
+          let response = await Promise.race([network, new Promise(resolve => setTimeout(() => resolve(timedOut), 4000))]);
+          if (response === timedOut) {
+            const cachedShell = await caches.open(CACHE_NAME).then(cache => cache.match(APP_SHELL));
+            if (cachedShell) { event.waitUntil(network.then(() => {}).catch(() => {})); return cachedShell; }
+            response = await network;
+          }
           if (!response.ok) throw new Error('HTML unavailable');
           if (response.headers.get('content-type')?.includes('text/html')) {
             // Store only the known application shell, never an unrelated HTML page.

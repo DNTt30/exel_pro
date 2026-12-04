@@ -2,8 +2,9 @@ import React, { useState, useMemo, useCallback } from 'react';
 import { useStore } from '../../store/useStore';
 import { useGroupedEmployees } from '../../hooks/useGroupedEmployees';
 import TimesheetTable from '../../components/timesheet/TimesheetTable';
-import { Download, Printer, Pencil, Check, FileSpreadsheet, ChevronLeft, ChevronRight, Upload } from 'lucide-react';
+import { Download, Printer, Pencil, Check, FileSpreadsheet, Upload } from 'lucide-react';
 import Toolbar from '../../components/Toolbar';
+import MonthPicker from '../../components/schedule/MonthPicker';
 import Button from '../../components/ui/Button';
 import { toast } from '../../components/ui/toastStore';
 import { exportTimesheetToExcel } from '../../utils/excelExport';
@@ -39,8 +40,8 @@ export default function Timesheet() {
   );
   const activeDays = useMemo(() => cycleDates.map(d => d.key), [cycleDates]);
 
-  const groupedEmps = useGroupedEmployees(search, filterDept, filterRole);
-  const { getDayValue, getActualValue, getEffectiveValue } = useTimesheetValues(cycleDates);
+  const groupedEmps = useGroupedEmployees(search, filterDept, filterRole, null, cycleDates);
+  const { getDayValue, getActualValue, getEffectiveValue, getRawShift } = useTimesheetValues(cycleDates);
 
   const handleActualChange = useCallback(async (empId, day, raw) => {
     const cell = cycleDates.find(d => d.key === day);
@@ -81,20 +82,18 @@ export default function Timesheet() {
   ), 0);
 
   return (
-    <div className="relative flex h-full min-h-0 flex-col bg-white print:block">
-      <div className="sticky top-0 z-30 shrink-0 bg-white/95 backdrop-blur-md print:hidden">
+    <div className="relative flex shrink-0 md:shrink md:h-full md:min-h-0 flex-col bg-white print:block">
+      <div className="md:sticky md:top-0 md:z-30 shrink-0 bg-white/95 md:backdrop-blur-md print:hidden">
         <div className="border-b border-slate-200 px-3 py-2.5 sm:px-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h1 className="text-base sm:text-lg font-semibold text-slate-900">Bảng chấm công</h1>
               <p className="text-xs text-slate-500">Kỳ công {cycleDates[0]?.display} – {cycleDates.at(-1)?.display}</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex items-center rounded-lg border border-slate-200 bg-white">
-                <button type="button" onClick={handlePrevMonth} title="Tháng trước" aria-label="Tháng trước" className="p-2.5 text-slate-600 hover:bg-slate-50 cursor-pointer"><ChevronLeft size={16} /></button>
-                <span className="px-2 text-sm font-semibold text-slate-800">Tháng {payrollCycle.month}/{payrollCycle.year}</span>
-                <button type="button" onClick={handleNextMonth} title="Tháng sau" aria-label="Tháng sau" className="p-2.5 text-slate-600 hover:bg-slate-50 cursor-pointer"><ChevronRight size={16} /></button>
-              </div>
+            <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+              <MonthPicker cycle value={`${payrollCycle.year}-${String(payrollCycle.month).padStart(2, '0')}`}
+                currentKey={(({ year, month }) => `${year}-${String(month).padStart(2, '0')}`)(getPayrollCycleFromWeek(new Date().toLocaleDateString('sv-SE')))}
+                onChange={key => { const [year, month] = key.split('-').map(Number); setPayrollCycle({ year, month }); }} />
               <Button variant={editMode ? 'primary' : 'secondary'} onClick={() => setEditMode(value => !value)} aria-label="Sửa công thực tế" aria-pressed={editMode}>
                 {editMode ? <Check size={16} /> : <Pencil size={16} />}{editMode ? 'Xong' : 'Sửa công thực tế'}
               </Button>
@@ -111,7 +110,7 @@ export default function Timesheet() {
               groupedEmps, getDayValue: getEffectiveValue, activeDays, filterOnlyMe: false, currentUserId: user?.id, cycleDates})}>
               <Download size={16} />Xuất bảng công
             </Button>
-            <Button onClick={() => downloadPayrollXlsx({cycleDates, groupedEmps, getDayValue: getEffectiveValue, getActualValue},
+            <Button onClick={() => downloadPayrollXlsx({cycleDates, groupedEmps, getDayValue: getEffectiveValue, getActualValue, getRawShift},
               `OFC_CongLuong_Thang_${payrollCycle.month}_${payrollCycle.year}.xlsx`)}><FileSpreadsheet size={16} />Xuất mẫu C&B</Button>
             <Button onClick={() => window.print()}><Printer size={16} />In bảng công</Button>
           </div>

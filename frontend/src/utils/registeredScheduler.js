@@ -1,5 +1,5 @@
 import { DEFAULT_STAFFING_MATRIX, SCHEDULE_RULES, WEEK_DAYS } from '../data/constants';
-import { getShiftHours, normalizeShift, parseShiftTimeRange } from './shiftHelper';
+import { deptIncludes, getShiftHours, normalizeShift, parseShiftTimeRange } from './shiftHelper';
 import { isEmployeeWeekLocked, isNightReady, managedStoreIds } from './employeeSkills';
 import { isWeekLocked, weekRecordKey } from './scheduleWeek';
 import { scheduleRuleViolations } from './scheduleConflicts';
@@ -41,10 +41,10 @@ export function schedulerDemandByDay(options = {}) {
  * No automatic FT top-up, SM office hours, or recruitment from OFF at another store.
  */
 export function scheduleRegisteredShifts(employees, storeId, options, rules) {
-  const locals = employees.filter(emp => emp.dept === storeId && emp.isActive !== false);
+  const locals = employees.filter(emp => deptIncludes(emp.dept, storeId) && emp.isActive !== false);
   if (!locals.length) throw new Error(`Không tìm thấy nhân viên nào thuộc cửa hàng ${storeId}`);
   if (isWeekLocked(options.scheduleWeeks?.[weekRecordKey(storeId, options.currentWeek)]?.status)) {
-    throw new Error('Tuần đang chờ duyệt hoặc đã duyệt, không thể xếp lại lịch.');
+    throw new Error('Lịch tuần đã chốt, hãy mở lại để sửa trước khi xếp lại.');
   }
   const source = options.existingSchedule || {};
   const weeklyHoursLimit = resolveStoreHoursLimit(storeId, options);
@@ -76,21 +76,24 @@ export function scheduleRegisteredShifts(employees, storeId, options, rules) {
         counts[emp.id]++;
         if ((cell.covering_store || emp.dept) === storeId) fixed.push({ emp, day, code: cell.shift, ranges: absoluteRanges(cell.shift, index), hours: h });
       }
-      if (emp.dept !== storeId || !cell.registered || cell.confirmed || h <= 0) return;
+      if (!deptIncludes(emp.dept, storeId) || !cell.registered || cell.confirmed || h <= 0) return;
       registeredCount++;
       registeredEmployees.add(emp.id);
-      const ranges = absoluteRanges(cell.shift, index);
-      if (locked.has(emp.id) || cell.covering_store || !ranges.length) return;
+      if (locked.has(emp.id) || cell.covering_store) return;
       const override = options.employeeOverrides?.[emp.id]?.[day];
       if (override === 'off') return; // Exclude this registration; do not erase it.
-      candidates.push({ emp, day, index, code: cell.shift, hours: h, ranges, preferred: override === cell.shift });
+      // NV rảnh nhiều ca trong ngày: mỗi ca là 1 lựa chọn, bộ xếp chọn tối đa 1 ca/ngày.
+      cell.options.forEach(code => {
+        const ranges = absoluteRanges(code, index);
+        if (ranges.length && getShiftHours(code) > 0) candidates.push({ emp, day, index, code, hours: getShiftHours(code), ranges, preferred: override === code });
+      });
     });
   });
   // Natural-language instructions cannot bypass employee consent.
   locals.forEach(emp => Object.entries(options.employeeOverrides?.[emp.id] || {}).forEach(([day, code]) => {
     const cell = normalizeShift(source[emp.id]?.[day]);
     if (cell.confirmed && getShiftHours(cell.shift) > 0 && code !== cell.shift) notices.push(`${emp.name} · ${dayName(day)}: giữ nguyên ca đã chốt ${cell.shift}; không áp dụng chỉ đạo đổi ca.`);
-    else if (code !== 'off' && (!cell.registered || cell.shift !== code)) notices.push(`${emp.name} · ${dayName(day)}: không xếp ca ${code} vì nhân viên chưa đăng ký ca này.`);
+    else if (code !== 'off' && (!cell.registered || !cell.options.includes(code))) notices.push(`${emp.name} · ${dayName(day)}: không xếp ca ${code} vì nhân viên chưa đăng ký ca này.`);
   }));
 
   const requirements = WEEK_DAYS.flatMap((day, index) => Object.entries(matrix[day]).flatMap(([code, required]) => required > 0
@@ -113,6 +116,7 @@ export function scheduleRegisteredShifts(employees, storeId, options, rules) {
   const used = new Set();
   const blockedReason = c => {
     if (used.has(c)) return 'đã chọn';
+    if (selected.some(s => s.emp.id === c.emp.id && s.day === c.day)) return 'đã chọn ca khác trong ngày';
     if (weeklyHoursLimit != null && fixedStoreHours + selected.reduce((sum, item) => sum + item.hours, 0) + c.hours > weeklyHoursLimit) return `vượt quỹ giờ cửa hàng ${weeklyHoursLimit}h/tuần`;
     const emp = c.emp;
     if (counts[emp.id] >= (options.maxShiftsPerEmployee ?? SCHEDULE_RULES.MAX_CONFIGURABLE_SHIFTS_PER_WEEK)) return `đạt giới hạn ${options.maxShiftsPerEmployee ?? SCHEDULE_RULES.MAX_CONFIGURABLE_SHIFTS_PER_WEEK} ca/nhân viên/tuần`;
@@ -205,7 +209,7 @@ export function scheduleRegisteredShifts(employees, storeId, options, rules) {
   });
   const allowed = new Set(options.user ? managedStoreIds(options.user, options.stores || []) : []);
   const supportSuggestions = allowed.has(storeId) ? shortages.flatMap(gap => {
-    const available = employees.filter(emp => emp.isActive !== false && emp.dept !== storeId && allowed.has(emp.dept) && !locked.has(emp.id)).flatMap(emp => {
+    const available = employees.filter(emp => emp.isActive !== false && !deptIncludes(emp.dept, storeId) && allowed.has(emp.dept) && !locked.has(emp.id)).flatMap(emp => {
       const cell = normalizeShift(source[emp.id]?.[gap.day]);
       if (!cell.registered || cell.confirmed || cell.covering_store || getShiftHours(cell.shift) <= 0) return [];
       if (!covers(absoluteRanges(cell.shift, gap.index), gap)) return [];

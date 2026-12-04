@@ -51,16 +51,16 @@ describe('assertWeekEditable', () => {
     expect(() => assertWeekEditable(s, 'VN0500', WEEK)).not.toThrow();
   });
 
-  it('chặn sửa khi tuần đang chờ duyệt (pending)', () => {
+  it('chặn sửa khi tuần đang chờ chốt (pending, dữ liệu cũ)', () => {
     const s = stateWith({ weeks: { [key('VN0485')]: { status: 'pending' } } });
     expect(() => assertWeekEditable(s, 'VN0485', WEEK))
-      .toThrow('Tuần đang chờ duyệt, không sửa ô ca.');
+      .toThrow('Tuần đang chờ chốt, không sửa ô ca.');
   });
 
-  it('chặn sửa khi tuần đã duyệt (approved)', () => {
+  it('chặn sửa khi lịch tuần đã chốt (approved)', () => {
     const s = stateWith({ weeks: { [key('VN0485')]: { status: 'approved' } } });
     expect(() => assertWeekEditable(s, 'VN0485', WEEK))
-      .toThrow('Tuần đã duyệt. AM/Admin bấm Từ chối nếu cần sửa.');
+      .toThrow('Lịch tuần đã chốt. Bấm "Mở lại để sửa" (ghi lý do) nếu cần sửa.');
   });
 
   it('không ảnh hưởng tuần của cửa hàng khác', () => {
@@ -87,7 +87,7 @@ describe('assertCanEditShift', () => {
       user: ADMIN,
       weeks: { [key('VN0485')]: { status: 'approved' } }
     });
-    expect(() => assertCanEditShift(s, 'nv1', WEEK)).toThrow(/Tuần đã duyệt/);
+    expect(() => assertCanEditShift(s, 'nv1', WEEK)).toThrow(/Lịch tuần đã chốt/);
   });
 
   it('SM được sửa lịch nhân viên cùng cửa hàng', () => {
@@ -122,7 +122,7 @@ describe('assertCanEditShift', () => {
   it('tuần pending chặn luôn việc nhân viên tự đăng ký ca', () => {
     const s = stateWith({ weeks: { [key('VN0485')]: { status: 'pending' } } });
     expect(() => assertCanEditShift(s, 'nv1', WEEK))
-      .toThrow('Tuần đang chờ duyệt, không sửa ô ca.');
+      .toThrow('Tuần đang chờ chốt, không sửa ô ca.');
   });
 });
 

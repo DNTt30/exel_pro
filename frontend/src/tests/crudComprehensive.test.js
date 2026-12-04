@@ -465,7 +465,7 @@ describe('COMPREHENSIVE CRUD TEST SUITE FOR GS25 SCHEDULE APP', () => {
       });
 
       await expect(store.getState().updateShift(WEEK, '260512001', 'T2', '6-14'))
-        .rejects.toThrow(/Tuần đã duyệt/);
+        .rejects.toThrow(/Lịch tuần đã chốt/);
     });
   });
 
@@ -476,50 +476,29 @@ describe('COMPREHENSIVE CRUD TEST SUITE FOR GS25 SCHEDULE APP', () => {
     const WEEK = '2026-03-09';
     const STORE = 'VN0485';
 
-    it('CREATE & TRANSITION: SM gửi duyệt (pending) -> Admin duyệt (approved)', async () => {
-      // SM gửi duyệt
-      store.setState({
-        user: { id: 'sm_01', role: 'Cửa hàng trưởng', dept: STORE, name: 'SM 485' }
-      });
-
-      const pendingWeek = await store.getState().saveWeekStatus({
-        storeId: STORE,
-        weekDate: WEEK,
-        status: 'pending'
-      });
-      expect(pendingWeek.status).toBe('pending');
-
-      // Admin duyệt
-      store.setState({
-        user: { id: 'admin', role: 'admin', name: 'Quản trị viên' }
-      });
-
-      const approvedWeek = await store.getState().saveWeekStatus({
-        storeId: STORE,
-        weekDate: WEEK,
-        status: 'approved',
-        reviewNote: 'Đã duyệt toàn bộ ca'
-      });
-      expect(approvedWeek.status).toBe('approved');
-      expect(approvedWeek.reviewNote).toBe('Đã duyệt toàn bộ ca');
+    it('SM tự chốt lịch (draft -> approved), không cần gửi OFC duyệt', async () => {
+      store.setState({ user: { id: 'sm_01', role: 'Cửa hàng trưởng', dept: STORE, name: 'SM 485' } });
+      const finalized = await store.getState().saveWeekStatus({ storeId: STORE, weekDate: WEEK, status: 'approved' });
+      expect(finalized.status).toBe('approved');
     });
 
-    it('GUARD: Nhân viên thường không được gửi duyệt hoặc phê duyệt tuần', async () => {
-      store.setState({
-        user: { id: 'emp_01', role: 'STFT', dept: STORE }
-      });
+    it('SM mở lại lịch đã chốt phải ghi lý do (approved -> draft)', async () => {
+      store.setState({ user: { id: 'sm_01', role: 'Cửa hàng trưởng', dept: STORE, name: 'SM 485' } });
+      await store.getState().saveWeekStatus({ storeId: STORE, weekDate: WEEK, status: 'approved' });
+      await expect(store.getState().saveWeekStatus({ storeId: STORE, weekDate: WEEK, status: 'draft', reviewNote: ' ' }))
+        .rejects.toThrow(/lý do mở lại/);
+      const reopened = await store.getState().saveWeekStatus({ storeId: STORE, weekDate: WEEK, status: 'draft', reviewNote: 'Đổi ca T3 cho NV ốm' });
+      expect(reopened.status).toBe('draft');
+      expect(reopened.reviewNote).toBe('Đổi ca T3 cho NV ốm');
+    });
 
-      await expect(store.getState().saveWeekStatus({
-        storeId: STORE,
-        weekDate: WEEK,
-        status: 'pending'
-      })).rejects.toThrow(/Chỉ SM gửi duyệt/);
-
-      await expect(store.getState().saveWeekStatus({
-        storeId: STORE,
-        weekDate: WEEK,
-        status: 'approved'
-      })).rejects.toThrow(/Chỉ AM \/ Admin duyệt lịch/);
+    it('GUARD: nhân viên thường không chốt/mở lại lịch; SM không được "Từ chối"', async () => {
+      store.setState({ user: { id: 'emp_01', role: 'STFT', dept: STORE } });
+      await expect(store.getState().saveWeekStatus({ storeId: STORE, weekDate: WEEK, status: 'approved' }))
+        .rejects.toThrow(/Chỉ quản lý cửa hàng/);
+      store.setState({ user: { id: 'sm_01', role: 'Cửa hàng trưởng', dept: STORE, name: 'SM 485' } });
+      await expect(store.getState().saveWeekStatus({ storeId: STORE, weekDate: WEEK, status: 'rejected' }))
+        .rejects.toThrow(/Chỉ AM \/ Admin/);
     });
   });
 

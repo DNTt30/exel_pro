@@ -28,11 +28,16 @@ export function buildCopilotRequest(question, context = {}, chatHistory = []) {
     for (const employee of employees) {
       const schedule = context.weekSchedule?.[employee.id] || {};
       const days = Object.fromEntries(WEEK_DAYS.map(day => {
-        const { shift, covering_store } = normalizeShift(schedule[day]);
+        const { shift, covering_store, confirmed } = normalizeShift(schedule[day]);
+        if (!shift) return [day, ''];
+        if (confirmed === false) return [day, covering_store ? { shift, covering_store, confirmed: false } : `${shift} (đăng ký chờ duyệt)`];
         return [day, covering_store ? { shift, covering_store } : shift];
       }));
       const row = { id: employee.id, name: employee.name, type: employee.type, days,
-        totalHours: WEEK_DAYS.reduce((sum, day) => sum + getShiftHours(normalizeShift(schedule[day]).shift), 0) };
+        totalHours: WEEK_DAYS.reduce((sum, day) => {
+          const parsed = normalizeShift(schedule[day]);
+          return (!parsed.shift || parsed.shift === 'off' || parsed.confirmed === false) ? sum : sum + getShiftHours(parsed.shift);
+        }, 0) };
       size += JSON.stringify(row).length;
       if (size > 10000) break;
       rows.push(row);

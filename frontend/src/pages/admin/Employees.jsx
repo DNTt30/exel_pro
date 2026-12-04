@@ -1,10 +1,11 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, Suspense } from 'react';
 import { useStore } from '../../store/useStore';
 import { useEffect } from 'react';
-import { Plus, Edit2, Trash2, Save, X, Search, Lock, Unlock, Crown, KeyRound, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Copy, Check } from 'lucide-react';
+import { Plus, Edit2, Trash2, Save, X, Search, Lock, Unlock, Crown, KeyRound, ShieldCheck, ShieldAlert, CheckCircle2, AlertTriangle, Copy, Check, Clock } from 'lucide-react';
 import ChangePasswordModal from '../../components/modals/ChangePasswordModal';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import EmployeeProfileModal from '../../components/modals/EmployeeProfileModal';
+const PTOvertimeModal = React.lazy(() => import('../../components/modals/PTOvertimeModal'));
 import { workPlanReminder } from '../../utils/employeeProfile';
 import { MA_RE, STANDARD_ROLES, getRoleBadgeInfo } from '../../data/constants';
 import { customRoleName } from '../../utils/workspaceRoles';
@@ -29,6 +30,7 @@ export default function Employees() {
   const [editingId, setEditingId] = useState(null);
   const [resetTarget, setResetTarget] = useState(null);
   const [profileTarget, setProfileTarget] = useState(null);
+  const [showPTOvertime, setShowPTOvertime] = useState(false);
   const [profiles, setProfiles] = useState({});
   const [profileError, setProfileError] = useState('');
   useEffect(() => {
@@ -64,7 +66,7 @@ export default function Employees() {
   // Thống kê an toàn mật khẩu
   const securityStats = useMemo(() => {
     let list = employees || [];
-    if (!pickStore && user?.dept) list = list.filter(e => e.dept === user.dept);
+    if (!pickStore) list = list.filter(e => String(e.dept || '').split(',').some(d => allowedDepts.has(d.trim())));
     const total = list.length;
     let changed = 0;
     let unchanged = 0;
@@ -103,7 +105,7 @@ export default function Employees() {
 
   const filteredEmps = useMemo(() => {
     let list = employees || [];
-    if (!pickStore && user?.dept) list = list.filter(e => e.dept === user.dept);
+    if (!pickStore) list = list.filter(e => String(e.dept || '').split(',').some(d => allowedDepts.has(d.trim())));
     if (roleFilter === 'sm') list = list.filter(e => isManagerFromEmp(e));
     else if (roleFilter === 'nv') list = list.filter(e => !isManagerFromEmp(e));
     
@@ -236,7 +238,8 @@ export default function Employees() {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-6 h-full flex flex-col">
+    <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-6 md:h-full shrink-0 md:shrink flex flex-col">
+      <Suspense fallback={null}><PTOvertimeModal isOpen={showPTOvertime} onClose={() => setShowPTOvertime(false)} /></Suspense>
       {profileTarget && <EmployeeProfileModal key={`${user?.id}:${profileTarget}`} employeeId={profileTarget} onClose={() => setProfileTarget(null)} />}
       {profileError && <p role="status" className="mb-3 text-xs text-amber-700">{profileError}</p>}
       {/* ── BẢNG THỐNG KÊ AN TOÀN MẬT KHẨU ── */}
@@ -287,8 +290,8 @@ export default function Employees() {
         )}
       </div>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
-        <div>
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-4">
+        <div className="shrink-0">
           <h2 className="text-xl font-black text-slate-800 tracking-tight">Quản lý Nhân sự</h2>
           <p className="text-xs text-slate-500 mt-0.5">
             {pickStore ? `Danh sách nhân sự các chi nhánh (${filteredEmps.length})` : `Nhân sự cửa hàng ${user?.dept || ''} (${filteredEmps.length})`}
@@ -340,6 +343,15 @@ export default function Employees() {
               </button>
             )}
           </div>
+          <button 
+            type="button"
+            onClick={() => setShowPTOvertime(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 rounded-lg text-xs font-bold shadow-2xs transition-all cursor-pointer whitespace-nowrap"
+            title="Xem chi tiết số giờ làm việc Part-time & danh sách vượt định mức 91h"
+          >
+            <Clock size={14} className="text-blue-600" />
+            <span>Giờ làm PT & Vượt 91h</span>
+          </button>
           {canEditEmps && (
           <button 
             onClick={() => { 
@@ -355,8 +367,9 @@ export default function Employees() {
         </div>
       </div>
 
-      <div className="flex-1 overflow-auto border border-slate-200 rounded-lg">
-        <table data-testid="employee-list" aria-label="Danh sách nhân viên" className="w-full border-collapse text-left">
+      <div className="md:flex-1 overflow-auto border border-slate-200 rounded-lg">
+        <p className="lg:hidden px-3 py-1.5 text-xs text-slate-500 bg-slate-50 border-b border-slate-200">Kéo ngang để xem đủ cột →</p>
+        <table data-testid="employee-list" aria-label="Danh sách nhân viên" className="w-full min-w-[880px] border-collapse text-left">
           <thead>
             <tr className="bg-slate-100/80 text-left border-b border-slate-200 sticky top-0 z-10 text-xs font-bold text-slate-600">
               <th className="p-3">Mã NV</th>
@@ -461,7 +474,7 @@ export default function Employees() {
                       <input type="email" aria-label={`Email khôi phục ${emp.id}`} className="mt-1 w-full min-w-40 rounded border border-blue-300 p-1.5 text-xs"
                         disabled={!canPromote && isManagerFromEmp(emp)} value={formData.recoveryEmail || ''}
                         onChange={e => setFormData({ ...formData, recoveryEmail: e.target.value })} placeholder="nhanvien@gmail.com" />
-                    </label> : <div className="mt-1 break-all text-[11px] text-slate-500">{emp.recoveryEmail || 'Chưa có email khôi phục'}</div>}
+                    </label> : <div className="mt-1 break-words text-[11px] text-slate-500">{emp.recoveryEmail || 'Chưa có email khôi phục'}</div>}
                   </td>
                   <td className="p-3">
                     {editingId === emp.id ? (
@@ -471,7 +484,7 @@ export default function Employees() {
                         disabled={!pickStore}
                         onChange={e => setFormData({...formData, dept: e.target.value})}
                       >
-                        {visibleStores.length === 0 && <option value={emp.dept}>{emp.dept}</option>}
+                        {(visibleStores.length === 0 || String(emp.dept || '').includes(',')) && <option value={emp.dept}>{emp.dept}</option>}
                         {visibleStores.map(st => <option key={st.id} value={st.id}>{st.id} - {st.name}</option>)}
                       </select>
                     ) : <span className="px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-200 rounded text-[11px] font-bold">{emp.dept}</span>}
@@ -558,9 +571,9 @@ export default function Employees() {
                         {canPromote && !emp.workspaceRoleId && emp.id !== user?.id && (
                         <button
                           onClick={async () => {
-                            const next = isManagerFromEmp(emp) ? '' : 'Cửa hàng trưởng';
+                            const wasMgr = isManagerFromEmp(emp); const next = wasMgr ? '' : 'Cửa hàng trưởng'; const rolePatch = wasMgr && isManagerFromEmp({ role: emp.role }) ? { role: emp.type === 'STPT' ? 'STPT' : 'STFT' } : {};
                             try {
-                              await updateEmployee(emp.id, { jobTitle: next });
+                              await updateEmployee(emp.id, { jobTitle: next, ...rolePatch });
                               toast.success(next ? `${emp.name} đã là Quản lý (SM)` : `${emp.name} về vai trò Nhân viên`);
                             } catch (e) {
                               toast.error('Lỗi: ' + e.message);

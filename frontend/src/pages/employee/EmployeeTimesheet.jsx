@@ -22,6 +22,7 @@ import PersonalTimesheetModal from '../../components/modals/PersonalTimesheetMod
 import { useShallow } from 'zustand/react/shallow';
 import { isOpsManager, isManagerFromEmp } from '../../lib/authSession';
 import PayrollPreviewCard from '../../components/payroll/PayrollPreviewCard';
+import MonthConfirmCard from '../../components/employee/MonthConfirmCard';
 
 export default function EmployeeTimesheet() {
   const { user, schedule, currentWeek } = useStore(useShallow((s) => ({ user: s.user, schedule: s.schedule, currentWeek: s.currentWeek })));
@@ -46,7 +47,7 @@ export default function EmployeeTimesheet() {
   const { getDayValue, getActualValue, getEffectiveValue } = useTimesheetValues(cycleDates);
 
   const effectiveFilterOnlyMe = canViewAll ? filterOnlyMe : true;
-  const rawGroupedEmps = useGroupedEmployees(search, myDept, 'ALL', weekSchedule);
+  const rawGroupedEmps = useGroupedEmployees(search, myDept, 'ALL', weekSchedule, cycleDates);
 
   // Lọc chỉ xem của tôi hoặc toàn bộ cửa hàng (chỉ Quản lý / SM / AM mới xem được toàn bộ)
   const groupedEmps = useMemo(() => {
@@ -80,7 +81,7 @@ export default function EmployeeTimesheet() {
   };
 
   return (
-    <div className="flex flex-col min-h-full w-full max-w-full bg-slate-50 relative print:bg-white print:block">
+    <div className="flex flex-col shrink-0 md:shrink min-h-full w-full max-w-full bg-slate-50 relative print:bg-white print:block">
       {/* Modal Phiếu Chấm Công Cá Nhân */}
       <PersonalTimesheetModal
         isOpen={showPersonalSlip}
@@ -93,26 +94,28 @@ export default function EmployeeTimesheet() {
       />
       
       {/* Top Toolbar (Ghim cố định khi cuộn) */}
-      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-md shadow-xs print:hidden">
+      <div className="md:sticky md:top-0 md:z-30 bg-white/95 md:backdrop-blur-md shadow-xs print:hidden">
         <div className="border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           
           {/* Left: Search & Filters */}
           <div className="flex items-center gap-2.5 flex-wrap">
-            <div className="relative">
+            {/* Bảng công cá nhân chỉ có 1 người: không cần ô tìm kiếm */}
+            {canViewAll && <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
               <input
                 type="text"
-                placeholder={canViewAll ? "Tìm nhân viên trong CH..." : "Tìm kiếm..."}
+                aria-label="Tìm nhân viên trong cửa hàng"
+                placeholder="Tìm nhân viên trong CH..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
                 className="pl-8 pr-7 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none w-44 sm:w-56"
               />
               {search && (
-                <button onClick={() => setSearch('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <button type="button" aria-label="Xóa tìm kiếm" onClick={() => setSearch('')} className="absolute right-1 top-1/2 -translate-y-1/2 min-h-9 min-w-9 flex items-center justify-center text-slate-400 hover:text-slate-600">
                   <X size={12} />
                 </button>
               )}
-            </div>
+            </div>}
 
             {/* Toggle Only Me (Staff always restricted to personal timesheet) */}
             {canViewAll ? (
@@ -140,8 +143,10 @@ export default function EmployeeTimesheet() {
             {/* Điều hướng Tháng */}
             <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 shadow-2xs">
               <button 
+                type="button"
                 onClick={handlePrevMonth}
-                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                aria-label="Tháng trước"
+                className="flex items-center justify-center min-h-11 min-w-11 md:min-h-0 md:min-w-0 p-1.5 text-slate-600 hover:text-slate-800 hover:bg-white rounded-lg transition-colors cursor-pointer"
                 title="Tháng trước"
               >
                 <ChevronLeft size={16} />
@@ -152,8 +157,10 @@ export default function EmployeeTimesheet() {
                 </span>
               </div>
               <button 
+                type="button"
                 onClick={handleNextMonth}
-                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                aria-label="Tháng sau"
+                className="flex items-center justify-center min-h-11 min-w-11 md:min-h-0 md:min-w-0 p-1.5 text-slate-600 hover:text-slate-800 hover:bg-white rounded-lg transition-colors cursor-pointer"
                 title="Tháng sau"
               >
                 <ChevronRight size={16} />
@@ -208,7 +215,7 @@ export default function EmployeeTimesheet() {
             {isPT && (
               <>
                 <span className="text-slate-300">|</span>
-                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[10px] ${
+                <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full font-bold text-[11px] ${
                   isOver91 
                     ? 'bg-red-100 text-red-700 border border-red-300 animate-pulse'
                     : 'bg-emerald-100 text-emerald-700 border border-emerald-200'
@@ -221,7 +228,7 @@ export default function EmployeeTimesheet() {
             )}
           </div>
 
-          <div className="text-[10px] text-slate-500 flex items-center gap-2">
+          <div className="text-[11px] text-slate-500 flex items-center gap-2">
             <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded bg-red-500"></span> Vượt 91h PT</span>
             <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded bg-blue-600"></span> Đủ công</span>
             <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded bg-slate-300"></span> Nghỉ (OFF)</span>
@@ -233,7 +240,7 @@ export default function EmployeeTimesheet() {
       <div className="md:hidden p-3.5 bg-gradient-to-r from-blue-600 to-indigo-700 text-white rounded-2xl mx-3 my-2 shadow-md">
         <div className="flex items-center justify-between mb-2">
           <div>
-            <span className="text-[10px] text-blue-200 uppercase font-bold tracking-wider block">Phiếu công cá nhân</span>
+            <span className="text-[11px] text-blue-200 uppercase font-bold tracking-wider block">Phiếu công cá nhân</span>
             <span className="text-base font-black">{user?.name}</span>
           </div>
           <button
@@ -245,11 +252,11 @@ export default function EmployeeTimesheet() {
         </div>
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-white/20 text-xs">
           <div className="bg-white/10 p-2 rounded-xl">
-            <span className="text-[10px] text-blue-200 block">Tổng giờ thực tế</span>
+            <span className="text-[11px] text-blue-200 block">Tổng giờ thực tế</span>
             <span className="text-lg font-black">{myTotalHours}h</span>
           </div>
           <div className="bg-white/10 p-2 rounded-xl">
-            <span className="text-[10px] text-blue-200 block">Định mức ({isPT ? 'Part-Time' : 'Full-Time'})</span>
+            <span className="text-[11px] text-blue-200 block">Định mức ({isPT ? 'Part-Time' : 'Full-Time'})</span>
             <span className="text-xs font-bold mt-1 block">
               {isPT ? (isOver91 ? `⚠️ Vượt 91h (${myTotalHours}h)` : `✓ ${myTotalHours}/91h`) : `${(myTotalHours / 8).toFixed(1)} công`}
             </span>
@@ -257,6 +264,12 @@ export default function EmployeeTimesheet() {
         </div>
       </div>
 
+      {/* Xác nhận công tháng chu kỳ 26-25 + Payroll Preview Card */}
+      {effectiveFilterOnlyMe && (
+        <div className="px-4 pt-3 print:hidden">
+          <MonthConfirmCard />
+        </div>
+      )}
       {/* Payroll Preview Card — hiện khi đang xem công cá nhân */}
       {effectiveFilterOnlyMe && (
         <PayrollPreviewCard

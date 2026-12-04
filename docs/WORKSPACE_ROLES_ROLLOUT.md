@@ -16,7 +16,7 @@ Nhóm quyền của một vai trò đã tạo không đổi được: tạo vai 
 
 ## Triển khai
 
-1. Đảm bảo database catchup đã chạy; cài đặt nhận diện dùng `sql_workspace_branding.sql` của bước trước.
+1. Đảm bảo database catchup đã chạy; cài đặt nhận diện dùng `supabase/migrations/20261012000000_workspace_branding.sql` của bước trước.
 2. Chạy toàn bộ [sql_workspace_roles.sql](sql_workspace_roles.sql) trong Supabase SQL Editor. Nếu đã chạy bản trước ngày 14/10/2026, chạy bổ sung `supabase/migrations/20261014000000_workspace_role_read_grant.sql`. Cột vai trò mới cần quyền SELECT riêng vì hồ sơ nhân viên sử dụng quyền đọc theo cột. Không cần đổi JWT hoặc mật khẩu.
 3. Build và phát hành frontend sau khi migration thành công. Nếu chưa có migration, danh sách nhân viên vẫn đọc được nhưng phần vai trò báo chưa sẵn sàng.
 4. Admin tạo một vai trò quyền Nhân viên và một vai trò quyền SM; thử gán trên tài khoản kiểm thử. Người được đổi quyền đăng nhập lại để cập nhật menu. Quyền dữ liệu do RLS đọc vai trò canonical từ DB được áp dụng ngay.

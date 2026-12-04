@@ -5,11 +5,10 @@ import StaffingMatrixFields from '../../components/StaffingMatrixFields';
 import StoreDemandFields from '../../components/StoreDemandFields';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { normalizeStaffingConfig, normalizeStoreDemand } from '../../data/constants';
-import { canPickStore, isManagerFromEmp, canAssignManager } from '../../lib/authSession';
+import { canPickStore, isManagerFromEmp, isAreaManagerFromEmp, canAssignManager } from '../../lib/authSession';
 import { visibleDeptIds } from '../../utils/dataScope';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from '../../components/ui/toastStore';
-import { updateEmployeeInfo } from '../../services/api';
 
 export default function Stores() {
   const { stores, employees, addStore, updateStore, deleteStore, updateEmployee, user } = useStore(useShallow((s) => ({
@@ -62,22 +61,19 @@ export default function Stores() {
     try {
       const storeId = assignModalStore.id;
       const currentDepts = (emp.dept || '').split(',').map(d => d.trim()).filter(Boolean);
-      let nextDepts;
-      if (assignMode === 'append') {
-        nextDepts = Array.from(new Set([...currentDepts, storeId])).join(', ');
-      } else {
-        nextDepts = storeId;
-      }
+      const nextDepts = assignMode === 'append'
+        ? Array.from(new Set([...currentDepts, storeId])).join(', ')
+        : storeId;
 
+      const isAlreadyAreaMgr = isAreaManagerFromEmp(emp);
       const payload = {
         dept: nextDepts,
-        jobTitle: 'Cửa hàng trưởng',
-        role: 'Cửa hàng trưởng',
-        type: 'STFT'
+        jobTitle: isAlreadyAreaMgr ? emp.jobTitle : 'Cửa hàng trưởng',
+        ...(emp.workspaceRoleId || isAlreadyAreaMgr ? {} : { role: 'Cửa hàng trưởng' }),
+        type: emp.type || 'STFT'
       };
 
-      await updateEmployeeInfo(emp.id, payload);
-      updateEmployee(emp.id, payload);
+      await updateEmployee(emp.id, payload);
 
       toast.success(`Đã bổ nhiệm ${emp.name} (${emp.id}) làm Quản lý cửa hàng ${assignModalStore.name}!`);
       setAssignModalStore(null);
@@ -99,13 +95,26 @@ export default function Stores() {
       onConfirm: async () => {
         try {
           const currentDepts = (emp.dept || '').split(',').map(d => d.trim()).filter(Boolean);
-          const nextDepts = currentDepts.filter(d => d !== storeId).join(', ');
-          const payload = {
-            dept: nextDepts
-          };
-          await updateEmployeeInfo(emp.id, payload);
-          updateEmployee(emp.id, payload);
-          toast.success(`Đã gỡ ${emp.name} khỏi cửa hàng ${storeId}`);
+          const remainingDepts = currentDepts.filter(d => d !== storeId);
+          const isAreaMgr = isAreaManagerFromEmp(emp);
+
+          let payload;
+          if (isAreaMgr || remainingDepts.length > 0) {
+            payload = { dept: remainingDepts.join(', ') };
+          } else {
+            const staffType = emp.type === 'STPT' ? 'STPT' : 'STFT';
+            payload = {
+              dept: storeId,
+              jobTitle: '',
+              type: staffType,
+              ...(emp.workspaceRoleId && emp.workspaceRoleId !== 'store_manager'
+                ? {}
+                : { role: staffType, ...(emp.workspaceRoleId === 'store_manager' ? { workspaceRoleId: 'staff' } : {}) })
+            };
+          }
+
+          await updateEmployee(emp.id, payload);
+          toast.success(`Đã gỡ quyền quản lý của ${emp.name} tại cửa hàng ${storeId}`);
           setConfirmState(prev => ({ ...prev, isOpen: false }));
         } catch (err) {
           toast.error('Lỗi khi gỡ SM: ' + err.message);
@@ -220,7 +229,7 @@ export default function Stores() {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-6 h-full flex flex-col">
+    <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 sm:p-6 md:h-full shrink-0 md:shrink flex flex-col">
       <div className="flex items-center justify-between mb-5">
         <div>
           <h2 className="text-xl font-black text-slate-800 tracking-tight">Quản lý Cửa hàng</h2>
@@ -244,8 +253,9 @@ export default function Stores() {
         )}
       </div>
 
-      <div className="flex-1 overflow-auto border border-slate-200 rounded-lg">
-        <table className="w-full border-collapse text-left">
+      <div className="md:flex-1 overflow-auto border border-slate-200 rounded-lg">
+        <p className="lg:hidden px-3 py-1.5 text-xs text-slate-500 bg-slate-50 border-b border-slate-200">Kéo ngang để xem đủ cột →</p>
+        <table aria-label="Danh sách cửa hàng" className="w-full min-w-[760px] border-collapse text-left">
           <thead>
             <tr className="bg-slate-100/80 text-left border-b border-slate-200 sticky top-0 z-10 text-xs font-bold text-slate-600">
               <th className="p-3">Mã Cửa hàng</th>
@@ -267,6 +277,7 @@ export default function Stores() {
                     <option>Miền Nam</option>
                   </select>
                 </td>
+                <td className="p-2.5 text-slate-400 italic text-[11px]">Gán sau khi lưu</td>
                 <td className="p-2.5 text-right whitespace-nowrap">
                   <button onClick={handleSaveAdd} className="text-emerald-700 bg-emerald-100 hover:bg-emerald-200 px-2 py-1 rounded font-bold mr-1" title="Lưu"><Save size={15} /></button>
                   <button onClick={() => setIsAdding(false)} className="text-slate-600 bg-slate-200 hover:bg-slate-300 px-2 py-1 rounded font-bold" title="Hủy"><X size={15} /></button>
@@ -275,7 +286,7 @@ export default function Stores() {
             )}
             {isAdding && (
               <tr className="bg-blue-50/40">
-                <td colSpan={4} className="p-3 space-y-3">
+                <td colSpan={5} className="p-3 space-y-3">
                   <div>
                     <div className="text-[10px] font-bold uppercase text-slate-500 mb-1">Báo cáo bán hàng — lượt khách / doanh số TB ngày</div>
                     <StoreDemandFields

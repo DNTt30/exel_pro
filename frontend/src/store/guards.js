@@ -12,8 +12,8 @@ export function assertWeekEditable(state, storeId, weekDate) {
   const rec = state.scheduleWeeks?.[weekRecordKey(storeId, weekDate)];
   if (isWeekLocked(rec?.status)) {
     throw new Error(rec.status === 'approved'
-      ? 'Tuần đã duyệt. AM/Admin bấm Từ chối nếu cần sửa.'
-      : 'Tuần đang chờ duyệt, không sửa ô ca.');
+      ? 'Lịch tuần đã chốt. Bấm "Mở lại để sửa" (ghi lý do) nếu cần sửa.'
+      : 'Tuần đang chờ chốt, không sửa ô ca.');
   }
 }
 

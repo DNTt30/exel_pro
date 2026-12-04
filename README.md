@@ -52,8 +52,7 @@ Tài liệu nghiệp vụ của bên thứ ba chỉ được phép dùng nội b
 ├── supabase/
 │   ├── functions/          # Edge Functions (telegram-notify, admin-otp, reset-password)
 │   └── migrations/         # Baseline Schema & CSDL migrations có version
-├── scripts/                # Kiểm thử, công cụ local, dữ liệu giả lập
-├── legacy_sql_scripts/     # SQL lịch sử, không dùng cài mới
+├── scripts/                # Kiểm thử, công cụ local, dữ liệu giả lập (SQL cũ cho test DB: scripts/fixtures/)
 └── README.md
 ```
 

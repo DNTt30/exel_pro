@@ -5,6 +5,7 @@ const admin = createClient(Deno.env.get('SUPABASE_URL') || '', Deno.env.get('SUP
   auth: { persistSession: false, autoRefreshToken: false },
 });
 Deno.serve(createChatProxyHandler({
+  fallbackModel: Deno.env.get('GEMINI_FALLBACK_MODEL') || '',
   async consumeRequest(identity) {
     const { data, error } = await admin.rpc('consume_copilot_request', { p_employee_id: identity.employeeId });
     if (error) throw new Error('Cannot verify request budget');

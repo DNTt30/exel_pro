@@ -85,17 +85,19 @@ export default function EmployeeChangePassword() {
             <div>
               <label className="text-xs font-bold text-slate-700 block mb-1.5">Mật khẩu hiện tại</label>
               <div className="relative">
-                <input
+                <input aria-label="Mật khẩu hiện tại"
                   type={showOld ? 'text' : 'password'}
                   value={oldPw}
                   onChange={e => setOldPw(e.target.value)}
-                  placeholder="Nhập mật khẩu hiện tại (mặc định: 1)"
-                  className="w-full px-3.5 py-2.5 pr-10 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                  placeholder="Nhập mật khẩu hiện tại"
+                  className="w-full px-3.5 py-2.5 pr-12 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowOld(v => !v)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label={showOld ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  aria-pressed={showOld}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-slate-500 hover:text-slate-700 cursor-pointer"
                 >
                   {showOld ? <EyeOff size={15} /> : <Eye size={15} />}
                 </button>
@@ -107,17 +109,19 @@ export default function EmployeeChangePassword() {
           <div>
             <label className="text-xs font-bold text-slate-700 block mb-1.5">Mật khẩu mới</label>
             <div className="relative">
-              <input
+              <input aria-label="Mật khẩu mới"
                 type={showNew ? 'text' : 'password'}
                 value={newPw}
                 onChange={e => setNewPw(e.target.value)}
                 placeholder="Tối thiểu 8 ký tự, có số hoặc ký tự đặc biệt"
-                className="w-full px-3.5 py-2.5 pr-10 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
+                className="w-full px-3.5 py-2.5 pr-12 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none"
               />
               <button
                 type="button"
                 onClick={() => setShowNew(v => !v)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  aria-label={showNew ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                  aria-pressed={showNew}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-11 min-w-11 flex items-center justify-center text-slate-500 hover:text-slate-700 cursor-pointer"
               >
                 {showNew ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
@@ -141,7 +145,7 @@ export default function EmployeeChangePassword() {
           {/* Xác nhận mật khẩu */}
           <div>
             <label className="text-xs font-bold text-slate-700 block mb-1.5">Xác nhận mật khẩu mới</label>
-            <input
+            <input aria-label="Xác nhận mật khẩu mới"
               type="password"
               value={confirmPw}
               onChange={e => setConfirmPw(e.target.value)}

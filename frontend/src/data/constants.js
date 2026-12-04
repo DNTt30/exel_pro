@@ -90,9 +90,11 @@ export const WEEK_DAYS = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
 /** Ca dùng để tính định biên (không gồm ca 4h). Default mẫu CH 24/7. */
 export const STAFFING_SHIFT_CODES = ['6-14', '14-22', '22-6'];
 
+// Quyết định người dùng 02/12/2026: cửa hàng chưa cài định biên thì mỗi ca cần 1 người
+// (cảnh báo khi đó = giờ nào chưa có ai). Trước đây mặc định 2-2-1.
 export const DEFAULT_STAFFING_MATRIX = {
-  weekday: { '6-14': 2, '14-22': 2, '22-6': 1 },
-  weekend: { '6-14': 2, '14-22': 2, '22-6': 1 }
+  weekday: { '6-14': 1, '14-22': 1, '22-6': 1 },
+  weekend: { '6-14': 1, '14-22': 1, '22-6': 1 }
 };
 
 export function isWeekendDay(dayKey) {
@@ -100,10 +102,13 @@ export function isWeekendDay(dayKey) {
 }
 
 function cloneShiftCounts(src, fallback = {}) {
-  const from = src && typeof src === 'object' ? src : {};
+  // Cửa hàng đã cài định biên thì ca không ghi nghĩa là không cần người (0), không lấy mặc định
+  // (trước 02/12/2026 ca đêm bị tự thêm 1 người khi cửa hàng chỉ cài ca sáng/chiều).
+  const configured = src && typeof src === 'object' && STAFFING_SHIFT_CODES.some(code => src[code] != null);
+  const from = configured ? src : {};
   const out = {};
   STAFFING_SHIFT_CODES.forEach(code => {
-    const n = from[code] ?? fallback[code] ?? 0;
+    const n = configured ? (from[code] ?? 0) : (fallback[code] ?? 0);
     out[code] = Math.max(0, Number(n) || 0);
   });
   return out;

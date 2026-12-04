@@ -92,7 +92,7 @@ describe('personal intent router', () => {
     expect(routePersonalQuery('Mai em làm ca mấy?', now)).toEqual({ intent: 'FETCH_USER_SCHEDULE', date: '2026-10-05', week: '2026-10-05' });
     expect(routePersonalQuery('Tuần này em làm bao nhiêu tiếng?', now)?.intent).toBe('FETCH_USER_HOURS');
   });
-  it.each(['Mai em làm ca mấy và nên đổi ca với ai?', 'Tôi được làm tối đa bao nhiêu giờ?', 'Tuần sau em làm bao nhiêu giờ?', 'Mai Lan làm ca mấy?'])('keeps unsupported request with conversation engine: %s', query => expect(routePersonalQuery(query, now)).toBeNull());
+  it.each(['Mai em làm ca mấy và nên đổi ca với ai?', 'Tôi được làm tối đa bao nhiêu giờ?', 'Mai Lan làm ca mấy?', 'Thứ 5 Hùng làm ca gì?', 'Mai em làm ca mấy, ca đó ai làm cùng?'])('keeps unsupported request with conversation engine: %s', query => expect(routePersonalQuery(query, now)).toBeNull());
   it('only reads current employee and reports unassigned distinctly', () => {
     const route = routePersonalQuery('Hôm nay tôi làm ca mấy giờ?', now);
     expect(answerPersonalQuery(route, { user: staff[0], schedule: context() })).toContain('OFF');

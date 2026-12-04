@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { normalizeShift, getShiftHours } from './shiftHelper';
+import { normalizeShift, getShiftHours, parseShiftTimeRange } from './shiftHelper';
 
 // =====================================================================
 // Xuat BANG CONG TONG HOP chuan C&B — sao chep dung 1:1 file mau
@@ -10,6 +10,16 @@ import { normalizeShift, getShiftHours } from './shiftHelper';
 // =====================================================================
 
 const EN_DOW = { CN: 'Sun', T2: 'Mon', T3: 'Tue', T4: 'Wed', T5: 'Thu', T6: 'Fri', T7: 'Sat' };
+
+function isNightWorkShift(rawShift) {
+  if (!rawShift) return false;
+  const norm = normalizeShift(rawShift);
+  if (norm.confirmed === false || !norm.shift || norm.shift === 'off') return false;
+  return norm.shift.split('/').some((part) => {
+    const range = parseShiftTimeRange(part.trim());
+    return Boolean(range && (range.start >= 22 || range.end > 24));
+  });
+}
 
 function parsePayrollCellValue(raw) {
   if (raw === null || raw === undefined || raw === '' || raw === '-') return '';
@@ -58,11 +68,12 @@ const GROUPS = [
   { head: '30 ngày tranining', subs: ['Công training', 'Night shift (training)'] },
   { head: '7 ngày tranining', subs: ['Công training', 'Night shift (training)'] }
 ];
+const GROUP_COL_COUNT = GROUPS.reduce((sum, g) => sum + g.subs.length, 0); // 13 cột
 
 /**
  * @returns {{ aoa: Array<Array>, merges: Array<{s:{r:number,c:number}, e:{r:number,c:number}}> }}
  */
-export function buildPayrollAOA({ cycleDates, groupedEmps, getDayValue, getActualValue, location = 'Tp Hồ Chí Minh' }) {
+export function buildPayrollAOA({ cycleDates, groupedEmps, getDayValue, getActualValue, getRawShift, location = 'Tp Hồ Chí Minh' }) {
   const N = cycleDates.length;
   const W = 7 + N + 24;
   const m = (r1, c1, r2, c2) => ({ s: { r: r1, c: c1 }, e: { r: r2, c: c2 } });
@@ -104,8 +115,13 @@ export function buildPayrollAOA({ cycleDates, groupedEmps, getDayValue, getActua
       let sumH = 0, workingDays = 0, al = 0, pl = 0, ul = 0, night = 0;
       const dayVals = cycleDates.map(d => {
         const v = dayCell(getDayValue, getActualValue, emp.id, d.key);
+        const rawSched = getRawShift ? getRawShift(emp.id, d.key) : (getDayValue ? getDayValue(emp.id, d.key) : '');
         if (typeof v === 'number') {
-          if (v > 0) { workingDays += 1; sumH += v; }
+          if (v > 0) {
+            workingDays += 1;
+            sumH += v;
+            if (isNightWorkShift(rawSched)) night += 1;
+          }
         } else {
           const u = String(v).trim().toUpperCase();
           if (u === 'AL') al += 1;
@@ -129,8 +145,7 @@ export function buildPayrollAOA({ cycleDates, groupedEmps, getDayValue, getActua
         al, pl, ul,
         '', '', night,
         +sumH.toFixed(2),
-        '', '', '', '', '', '',
-        '', '', '', '', ''
+        ...Array(GROUP_COL_COUNT).fill('')
       ]);
     });
   });
@@ -148,7 +163,7 @@ export function downloadPayrollXlsx(params, filename) {
     { wch: 11 }, { wch: 12 }, { wch: 12 }, { wch: 7 },
     { wch: 8 }, { wch: 8 }, { wch: 8 },
     { wch: 9 }, { wch: 10 }, { wch: 10 }, { wch: 16 },
-    ...Array.from({ length: 12 }, () => ({ wch: 10 }))
+    ...Array.from({ length: GROUP_COL_COUNT }, () => ({ wch: 10 }))
   ];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'WEB_Baocaotonghopcongthang');

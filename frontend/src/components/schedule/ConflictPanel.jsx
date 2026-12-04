@@ -3,7 +3,7 @@ import { AlertTriangle, ShieldAlert, Info, ChevronDown } from 'lucide-react';
 import { SEVERITY } from '../../utils/scheduleConflicts';
 
 // Panel cảnh báo xung đột lịch — advisory (không chặn lưu tự động),
-// BLOCKER hiển thị đỏ nổi bật để quản lý xử lý trước khi gửi duyệt.
+// BLOCKER hiển thị đỏ nổi bật để quản lý xử lý trước khi chốt lịch.
 const META = {
   [SEVERITY.BLOCKER]: { icon: ShieldAlert, label: 'Chặn', cls: 'bg-red-50 border-red-200 text-red-700', row: 'text-red-700' },
   [SEVERITY.ERROR]:   { icon: AlertTriangle, label: 'Lỗi', cls: 'bg-orange-50 border-orange-200 text-orange-700', row: 'text-orange-700' },

@@ -140,7 +140,7 @@ export default function ShiftSuggestionModal({ isOpen, onClose, emp, onApply, cu
                       {weekDayDates[dayKey]}
                     </span>
                   )}
-                  <span className={`text-[9px] font-medium ${isBusy ? 'text-rose-600 font-bold' : 'text-slate-400'}`}>
+                  <span className={`text-[10px] font-medium ${isBusy ? 'text-rose-600 font-bold' : 'text-slate-400'}`}>
                     {isBusy ? 'Bận' : 'Rảnh'}
                   </span>
                 </button>
@@ -190,7 +190,7 @@ export default function ShiftSuggestionModal({ isOpen, onClose, emp, onApply, cu
                     {isOff ? 'OFF' : shift}
                   </span>
                   {!isOff && shiftObj && (
-                    <span className="text-[9px] text-blue-600 font-semibold">{shiftObj.hours}h</span>
+                    <span className="text-[10px] text-blue-600 font-semibold">{shiftObj.hours}h</span>
                   )}
                 </div>
               );

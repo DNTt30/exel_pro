@@ -1,7 +1,7 @@
 import { SCHEDULE_RULES, WEEK_DAYS } from '../data/constants';
 import { generateAISchedule } from './aiSchedulerEngine';
 import { analyzeEmployeeWeek } from './scheduleConflicts';
-import { getShiftHours, normalizeShift, countConfirmedShifts } from './shiftHelper';
+import { deptIncludes, getShiftHours, normalizeShift, countConfirmedShifts } from './shiftHelper';
 import { scheduleVersion } from './scheduleVersion';
 import { storeWeeklyHours, resolveStoreHoursLimit } from './storeHours';
 
@@ -23,7 +23,7 @@ export function reviewScheduleDraft(employees, storeId, draft, options) {
   const limit = resolveStoreHoursLimit(storeId, options);
   const hours = storeWeeklyHours(employees, { ...source, ...draft.schedule }, storeId);
   if (limit != null && hours > limit) findings.push({ message: `Cửa hàng ${storeId}: đã xếp ${hours}h, vượt quỹ ${limit}h/tuần (${hours - limit}h).`, severity: 'ERROR' });
-  const locals = employees.filter(e => e.dept === storeId && e.isActive !== false);
+  const locals = employees.filter(e => deptIncludes(e.dept, storeId) && e.isActive !== false);
   const max = options.maxShiftsPerEmployee ?? SCHEDULE_RULES.MAX_CONFIGURABLE_SHIFTS_PER_WEEK;
   if (!Number.isInteger(max) || max < 0 || max > SCHEDULE_RULES.MAX_CONFIGURABLE_SHIFTS_PER_WEEK) {
     throw new Error('Giới hạn ca phải là số nguyên từ 0 đến 7.');
@@ -37,7 +37,7 @@ export function reviewScheduleDraft(employees, storeId, draft, options) {
       const before = source[emp.id]?.[day];
       const after = shifts[day];
       if (canonical(before) === canonical(after)) continue;
-      if (!draftCellEditable(before) || after !== normalizeShift(before).shift) findings.push({ message: `${emp.name} · ${day}: chỉ được chọn đúng ca đăng ký; giữ nguyên ca đã chốt, OFF và ngày trống.`, severity: 'ERROR' });
+      if (!draftCellEditable(before) || !normalizeShift(before).options.includes(after)) findings.push({ message: `${emp.name} · ${day}: chỉ được chọn đúng ca đăng ký; giữ nguyên ca đã chốt, OFF và ngày trống.`, severity: 'ERROR' });
     }
     const count = countConfirmedShifts(shifts);
     if (count > max) findings.push({ message: `${emp.name}: ${count} ca vượt giới hạn ${max} ca/tuần.`, severity: 'ERROR' });

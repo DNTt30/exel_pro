@@ -14,7 +14,7 @@
 
 ## Đưa vào sử dụng
 
-1. Sau baseline `DATABASE_CATCHUP_OK`, chạy [sql_workspace_branding.sql](sql_workspace_branding.sql) trên SQL Editor của đúng Supabase project. Script dùng transaction, có thể chạy lại mà không ghi đè cấu hình đã lưu. Không cần đổi secrets hoặc deploy Edge Function cho tính năng này.
+1. Sau baseline `DATABASE_CATCHUP_OK`, chạy [20261012000000_workspace_branding.sql](../supabase/migrations/20261012000000_workspace_branding.sql) trên SQL Editor của đúng Supabase project. Script dùng transaction, có thể chạy lại mà không ghi đè cấu hình đã lưu. Không cần đổi secrets hoặc deploy Edge Function cho tính năng này.
 2. Build/deploy frontend theo quy trình hiện có. Kiểm tra migration trước khi phát hành. Nếu chưa có bảng/mất mạng, app vẫn dùng nhận diện mặc định; trang cài đặt báo lỗi và khóa lưu, không báo thành công giả.
 3. Đăng nhập Admin → Cài đặt đơn vị → nhập thông tin → xem trước → lưu. Mở một cửa sổ mới để kiểm tra login. Dùng nhân viên/SM để kiểm tra không có menu và gọi RPC trực tiếp cũng bị từ chối.
 

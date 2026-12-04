@@ -46,22 +46,22 @@ GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
 GRANT EXECUTE ON FUNCTION auth.uid(), auth.jwt() TO authenticated, anon, service_role;
 """)
 if '--legacy' in sys.argv or '--production-shape' in sys.argv:
-    sql((ROOT / 'supabase/migrations/20260919000000_baseline_schema.sql').read_text(encoding='utf-8'))
+    sql((ROOT / 'supabase/migrations/20260919000000_baseline_schema.sql').read_text(encoding='utf-8-sig'))
     if '--production-shape' in sys.argv:
-        sql((ROOT / 'scripts/fixtures/production_schema_20260928.sql').read_text(encoding='utf-8'))
+        sql((ROOT / 'scripts/fixtures/production_schema_20260928.sql').read_text(encoding='utf-8-sig'))
     # Emulate the actual pre-baseline role table variant, then load the repo's
     # original policies/triggers instead of inventing an upgrade fixture.
     sql('DROP TABLE user_store_roles;')
     for name in ['sql_admin_logs.sql','sql_app_logs.sql','sql_phase1_security.sql']:
-        sql((ROOT / 'legacy_sql_scripts' / name).read_text(encoding='utf-8'))
+        sql((ROOT / 'scripts/fixtures/legacy_sql' / name).read_text(encoding='utf-8-sig'))
     print('Loaded legacy Phase 1 schema and policies', flush=True)
     if '--production-shape' in sys.argv:
         for name in ['sql_phase3_schedule.sql', 'sql_phase4_weeks_compat.sql', 'sql_phase4b_credentials.sql']:
-            sql((ROOT / 'legacy_sql_scripts' / name).read_text(encoding='utf-8'))
+            sql((ROOT / 'scripts/fixtures/legacy_sql' / name).read_text(encoding='utf-8-sig'))
         # OTP was deployed separately on production before these foundation migrations.
-        sql((ROOT / 'docs/sql_password_reset_otps.sql').read_text(encoding='utf-8'))
+        sql((ROOT / 'supabase/migrations/20260927000000_password_reset_otps.sql').read_text(encoding='utf-8-sig'))
 if '--bundle' in sys.argv:
-    sql((ROOT / 'docs/sql_database_catchup_20260928.sql').read_text(encoding='utf-8'))
+    sql((ROOT / 'scripts/fixtures/sql_database_catchup_20260928.sql').read_text(encoding='utf-8-sig'))
     print('MIGRATED single SQL Editor bundle', flush=True)
 else:
     for migration in sorted((ROOT / 'supabase/migrations').glob('*.sql')):
@@ -69,7 +69,7 @@ else:
         # by test_operational_hardening.py after this baseline transaction suite.
         if migration.name >= '20261012000002':
             continue
-        sql('BEGIN;\n' + migration.read_text(encoding='utf-8') + '\nCOMMIT;')
+        sql('BEGIN;\n' + migration.read_text(encoding='utf-8-sig') + '\nCOMMIT;')
         print('MIGRATED', migration.name, flush=True)
 
 sql("""

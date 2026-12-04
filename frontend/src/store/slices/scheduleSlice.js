@@ -178,7 +178,7 @@ export const createScheduleSlice = (set, get) => {
     try {
       const rows = await api.getAttendanceRange(fromDate, toDate);
       if (epoch !== get()._sessionEpoch || request !== attendanceRequest || attendancePending) return;
-      const map = {};
+      const map = Object.fromEntries(Object.entries(get().attendance || {}).filter(([k]) => { const wd = k.split('|')[1] || ''; return wd && (wd < fromDate || wd > toDate); }));
       rows.forEach(r => { map[r.empId + '|' + r.workDate] = { actualHours: r.actualHours, note: r.note }; });
       set({ attendance: map });
     } catch (e) {
@@ -345,11 +345,16 @@ export const createScheduleSlice = (set, get) => {
     const epoch = get()._sessionEpoch;
     const user = get().user;
     if (!storeId || !weekDate) throw new Error('Thiếu cửa hàng hoặc tuần');
-    if (status === 'pending' && !userIsManager(user)) throw new Error('Chỉ SM gửi duyệt');
-    if ((status === 'approved' || status === 'rejected') && !canApproveSchedule(user)) {
-      throw new Error('Chỉ AM / Admin duyệt lịch');
-    }
     const prev = get().scheduleWeeks[weekRecordKey(storeId, weekDate)] || { storeId, weekDate, status: 'draft' };
+    // 01/12/2026: SM tự chốt (approved) và tự mở lại (approved → draft, bắt buộc lý do). Chỉ AM/Admin được "Từ chối".
+    if ((status === 'pending' || status === 'approved' || status === 'draft') && !userIsManager(user)) {
+      throw new Error('Chỉ quản lý cửa hàng được chốt hoặc mở lại lịch');
+    }
+    if (status === 'rejected' && !canApproveSchedule(user)) throw new Error('Chỉ AM / Admin được từ chối lịch');
+    const reopening = prev.status === 'approved' && status === 'draft';
+    if (reopening && String(reviewNote || '').trim().length < 3) {
+      throw new Error('Hãy ghi lý do mở lại lịch (ít nhất 3 ký tự).');
+    }
     const now = new Date().toISOString();
     const saved = await api.upsertScheduleWeek({
       storeId,
@@ -357,16 +362,16 @@ export const createScheduleSlice = (set, get) => {
       status,
       submittedBy: status === 'pending' ? user.id : prev.submittedBy,
       submittedAt: status === 'pending' ? now : prev.submittedAt,
-      reviewedBy: (status === 'approved' || status === 'rejected') ? user.id : prev.reviewedBy,
-      reviewedAt: (status === 'approved' || status === 'rejected') ? now : prev.reviewedAt,
-      reviewNote: reviewNote || prev.reviewNote || ''
+      reviewedBy: (status === 'approved' || status === 'rejected' || reopening) ? user.id : prev.reviewedBy,
+      reviewedAt: (status === 'approved' || status === 'rejected' || reopening) ? now : prev.reviewedAt,
+      reviewNote: status === 'approved' ? '' : (reviewNote || prev.reviewNote || '')
     });
     if (epoch !== get()._sessionEpoch) return saved;
     set(state => ({
       scheduleWeeks: { ...state.scheduleWeeks, [weekRecordKey(storeId, weekDate)]: saved }
     }));
     get().appendAdminLog(
-      status === 'pending' ? 'SUBMIT_SCHEDULE' : (status === 'approved' ? 'APPROVE_SCHEDULE' : (status === 'rejected' ? 'REJECT_SCHEDULE' : 'UPDATE_SCHEDULE_STATUS')),
+      status === 'pending' ? 'SUBMIT_SCHEDULE' : (status === 'approved' ? 'FINALIZE_SCHEDULE' : (status === 'rejected' ? 'REJECT_SCHEDULE' : (reopening ? 'REOPEN_SCHEDULE' : 'UPDATE_SCHEDULE_STATUS'))),
       `${storeId}:${weekDate}`,
       status,
       {
@@ -378,7 +383,7 @@ export const createScheduleSlice = (set, get) => {
         description: `${storeId} tuần ${weekDate}: ${prev.status || 'draft'} → ${status}`
       }
     );
-    const label = status === 'pending' ? 'chờ duyệt' : (status === 'approved' ? 'đã duyệt' : 'từ chối');
+    const label = status === 'pending' ? 'chờ chốt' : status === 'approved' ? 'đã chốt' : reopening ? 'mở lại để sửa' : status === 'rejected' ? 'cần sửa lại' : 'nháp';
     notifyTelegram(`OFC ${storeId}\nLịch tuần ${weekDate}: ${label}\nNgười: ${user?.name || user?.id}${reviewNote ? `\nGhi chú: ${reviewNote}` : ''}`);
     return saved;
   },
@@ -446,8 +451,8 @@ export const createScheduleSlice = (set, get) => {
           const attKey = `${newShiftData.empId}|${workDate}`;
           if (get().attendance?.[attKey]) {
             clearedAttKey = attKey;
-            void api.deleteAttendanceCell?.(newShiftData.empId, workDate)?.catch?.(() => {});
           }
+          void api.deleteAttendanceCell?.(newShiftData.empId, workDate)?.catch?.(() => {});
         }
       }
       if (epoch !== get()._sessionEpoch) return;

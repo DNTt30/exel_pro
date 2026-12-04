@@ -59,7 +59,7 @@ export default function CloudSyncBadge() {
 
   if (syncStatus === 'loading' || syncStatus === 'saving') {
     return (
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-2.5 py-1 shadow-2xs" title="Đang đồng bộ dữ liệu từ Supabase...">
+      <span role="status" aria-label={syncStatus === 'saving' ? 'Đang lưu' : 'Đang đồng bộ'} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-blue-700 bg-blue-50 border border-blue-200 rounded-full px-2.5 py-1 shadow-2xs" title="Đang đồng bộ dữ liệu...">
         <Loader2 size={11} className="animate-spin text-blue-600" />
         <span className="hidden sm:inline">{syncStatus === 'saving' ? 'Đang lưu' : 'Đang đồng bộ'}</span>
       </span>
@@ -71,7 +71,7 @@ export default function CloudSyncBadge() {
       <button 
         type="button" 
         onClick={() => initializeData()} 
-        className="inline-flex items-center gap-1.5 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1 hover:bg-rose-100 transition-all cursor-pointer shadow-2xs" 
+        className="inline-flex min-h-11 sm:min-h-0 items-center gap-1.5 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1 hover:bg-rose-100 transition-all cursor-pointer shadow-2xs" 
         title={authWarning || (syncStatus === 'error' ? 'Có dữ liệu chưa tải hoặc chưa lưu được. Bấm để tải lại; xem thông báo lỗi của thao tác vừa thực hiện.' : 'Cập nhật trực tiếp đang gián đoạn. Bấm để tải lại dữ liệu và kết nối Live.')}
       >
         <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
@@ -86,7 +86,7 @@ export default function CloudSyncBadge() {
       <button 
         type="button" 
         onClick={() => initializeData()} 
-        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-full px-2.5 py-1 hover:bg-sky-100 transition-all cursor-pointer shadow-2xs" 
+        className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-700 bg-sky-50 border border-sky-200 rounded-full px-2.5 py-1 hover:bg-sky-100 transition-all cursor-pointer shadow-2xs" 
         title="Đang thiết lập kênh Realtime WebSocket..."
       >
         <Loader2 size={11} className="animate-spin text-sky-500" />
@@ -97,7 +97,7 @@ export default function CloudSyncBadge() {
 
   if (realtimeStatus !== 'connected') {
     return <button type="button" onClick={() => initializeData()}
-      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
+      className="hidden sm:inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-600"
       title="Kênh cập nhật trực tiếp chưa kết nối. Bấm để tải lại dữ liệu.">
       <RefreshCw size={11} />{lastSyncedAt ? 'Đã tải dữ liệu' : 'Chưa đồng bộ'}
     </button>;
@@ -108,7 +108,7 @@ export default function CloudSyncBadge() {
     <button 
       type="button" 
       onClick={() => initializeData()} 
-      className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50/90 border border-emerald-200/90 rounded-full px-2.5 py-1 hover:bg-emerald-100 hover:border-emerald-300 transition-all cursor-pointer shadow-2xs group" 
+      className="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50/90 border border-emerald-200/90 rounded-full px-2.5 py-1 hover:bg-emerald-100 hover:border-emerald-300 transition-all cursor-pointer shadow-2xs group" 
       title="Đã kết nối cập nhật trực tiếp. Bấm để tải lại dữ liệu."
     >
       <span className="relative flex h-2 w-2">

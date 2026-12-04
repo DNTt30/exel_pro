@@ -20,6 +20,7 @@ export const shiftCellSchema = z.union([shiftString, z.object({
   shift: shiftString, covering_store: z.string().trim().max(50).nullable().optional(),
   confirmed: z.boolean().optional(), isConfirmed: z.boolean().optional(),
   registered: z.boolean().optional(), isRegistered: z.boolean().optional(), status: z.enum(['registered', 'confirmed', 'draft']).optional(),
+  options: z.array(shiftString).min(1).max(8).optional(),
 }).strict()]);
 export const weekShiftsSchema = z.partialRecord(z.enum(WEEK_DAYS), shiftCellSchema);
 export const overrideReasonSchema = z.string().trim().min(10, 'Lý do cần ít nhất 10 ký tự.').max(500);

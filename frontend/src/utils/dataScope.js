@@ -38,9 +38,9 @@ export function bootstrapQueryPlan(user) {
  * Danh sach ma cua hang ma user duoc XEM LICH:
  * - OFC/admin: toan bo
  * - manager: CH cua minh (hoac cac CH co sm_id = user.id)
- * - Nhan vien: CH cua minh + cac CH cung SM (theo sm_id cua CH minh)
+ * - Nhan vien: CHI CH cua minh (chua gan CH -> khong thay CH nao)
  */
-export function visibleDeptIds(user, stores, employees = []) {
+export function visibleDeptIds(user, stores, _employees = []) {
   const list = activeStores(stores);
   if (!user) return list.map(s => s.id);
   
@@ -50,38 +50,16 @@ export function visibleDeptIds(user, stores, employees = []) {
   }
 
   const myDepts = getUserDepts(user);
-  if (myDepts.length === 0) return list.map(s => s.id);
+  // Nhân viên chưa được gán cửa hàng: không thấy lịch cửa hàng nào (tránh lộ lịch toàn chuỗi).
+  if (myDepts.length === 0) return isOpsManager(user) ? list.map(s => s.id) : [];
   
   if (isOpsManager(user)) {
     return myDepts; // SM chỉ thấy các cửa hàng họ được gán
   }
 
-  // Nhân viên thường: thấy CH của mình và CH có chung SM
-  const ids = new Set(myDepts);
-  const primaryDept = myDepts[0];
-  const myStore = list.find(s => s.id === primaryDept);
-  let mySm = myStore?.sm_id || myStore?.smId || '';
-
-  // Nếu trong store chưa có sm_id, tìm SM quản lý CH từ danh sách employees
-  if (!mySm && Array.isArray(employees) && employees.length > 0) {
-    const smEmp = employees.find(e => {
-      const isSM = isOpsManager(e) || e.role?.includes('Cửa hàng trưởng') || e.role?.includes('SM');
-      if (!isSM) return false;
-      const depts = (e.dept || '').split(',').map(d => d.trim());
-      return depts.includes(primaryDept);
-    });
-    if (smEmp) {
-      mySm = smEmp.id;
-      const smDepts = (smEmp.dept || '').split(',').map(d => d.trim()).filter(Boolean);
-      smDepts.forEach(d => ids.add(d));
-    }
-  }
-
-  list.forEach(s => {
-    const sSm = s.sm_id || s.smId || '';
-    if ((mySm && sSm && sSm === mySm) || (sSm && sSm === user.id)) ids.add(s.id);
-  });
-  return [...ids];
+  // Nhân viên thường: CHỈ thấy cửa hàng mình làm việc (quyết định 02/12/2026; trước đây thấy cả cụm cùng SM).
+  // Nhân viên chi viện từ cửa hàng khác vẫn hiện trong lịch cửa hàng mình nhờ useGroupedEmployees (isBorrowedTo).
+  return myDepts;
 }
 
 /** Danh sach CUA HANG (object) duoc phep quan ly trong khu vuc admin */

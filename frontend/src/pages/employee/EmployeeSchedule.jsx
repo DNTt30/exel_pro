@@ -2,14 +2,18 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { SHIFTS } from '../../data/initialData';
-import { Download, Printer, Calendar as CalendarIcon, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, Clock, Sparkles, Zap, RotateCcw, LayoutGrid, Table, MapPin, Sun, Moon, Coffee, ArrowRightLeft, Lock } from 'lucide-react';
+import { Download, Printer, Calendar as CalendarIcon, AlertTriangle, CheckCircle2, Clock, Sparkles, Zap, RotateCcw, LayoutGrid, Table, MapPin, Sun, Moon, Coffee, ArrowRightLeft, Lock } from 'lucide-react';
 
 import ShiftInput from '../../components/ShiftInput';
-import StoreDaySchedule from '../../components/schedule/StoreDaySchedule';
+import StoreWeekSchedule from '../../components/schedule/StoreWeekSchedule';
+import WeekPicker from '../../components/schedule/WeekPicker';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useGroupedEmployees } from '../../hooks/useGroupedEmployees';
 import { exportScheduleToExcel } from '../../utils/excelExport';
-import { WEEK_DAYS, DAY_FULL_NAMES, listNearbyWeeks } from '../../data/constants';
-import { normalizeShift, getShiftHours, checkEmployeeShiftRestGap, calculateEmployeeWeeklyHours, parseShiftForCell } from '../../utils/shiftHelper';
+import { WEEK_DAYS, DAY_FULL_NAMES, getCurrentMondayWeek } from '../../data/constants';
+import { shiftColors } from '../../utils/shiftColors';
+import { normalizeShift, getShiftHours, checkEmployeeShiftRestGap, calculateEmployeeWeeklyHours, parseShiftForCell, registrationCell } from '../../utils/shiftHelper';
+import AvailabilityPicker from '../../components/employee/AvailabilityPicker';
 import { getStoreLabel, isSupportAssignment, getSwapsForWeek, getSwapBadgeForDay } from '../../utils/scheduleAnnotations';
 import { useRegistrationDeadline } from '../../hooks/useRegistrationDeadline';
 import ShiftSwapModal from '../../components/modals/ShiftSwapModal';
@@ -29,6 +33,16 @@ export default function EmployeeSchedule() {
   const [searchParams] = useSearchParams();
   const { user, schedule, updateShift, updateEmployeeWeeklyShifts, currentWeek, setCurrentWeek, shiftSwaps, stores, scheduleWeeks, employees } = useStore(useShallow((s) => ({ user: s.user, schedule: s.schedule, updateShift: s.updateShift, updateEmployeeWeeklyShifts: s.updateEmployeeWeeklyShifts, currentWeek: s.currentWeek, setCurrentWeek: s.setCurrentWeek, shiftSwaps: s.shiftSwaps, stores: s.stores, scheduleWeeks: s.scheduleWeeks, employees: s.employees })));
   const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
+  const online = useOnlineStatus();
+  // Mở trang: luôn về TUẦN NÀY, trừ khi đường dẫn chỉ định ?week=YYYY-MM-DD (vd. nút "Đăng ký tuần sau").
+  useEffect(() => {
+    const requested = searchParams.get('week');
+    const target = /^\d{4}-\d{2}-\d{2}$/.test(requested || '') ? requested : getCurrentMondayWeek();
+    if (useStore.getState().currentWeek !== target) void setCurrentWeek(target);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi mở trang / đổi đường dẫn
+  }, [searchParams]);
+  // Mất mạng mà tuần đang xem chưa từng tải về máy: không hiện bảng trống (dễ hiểu nhầm là chưa xếp lịch).
+  const weekNotCached = !online && schedule[currentWeek] === undefined;
 
   const [search] = useState('');
   const [filterOnlyMe] = useState(false);
@@ -126,7 +140,8 @@ export default function EmployeeSchedule() {
       return;
     }
     setSaveStatus('saving');
-    const valToSave = value === 'off' ? 'off' : { shift: value, confirmed: false, registered: true };
+    // value: 'off' | '' (xóa) | mã ca | danh sách ca rảnh (NV rảnh nhiều ca, SM chốt 1 ca)
+    const valToSave = value === 'off' || value === '' ? value : registrationCell(Array.isArray(value) ? value : String(value).split(/[,;+]/).map(v => normalizeShift(v.trim()).shift));
     try { await updateShift(currentWeek, user.id, day, valToSave); } catch { setSaveStatus('error'); return; }
     setTimeout(() => setSaveStatus('saved'), 400);
   }, [currentWeek, updateShift, user?.id, isFutureWeek, isDeadlineExpired, isDraft, deadlineInfo?.formattedDeadline]);
@@ -229,7 +244,7 @@ export default function EmployeeSchedule() {
 
       const isToday = today.toDateString() === dateObj.toDateString();
       const rawVal = mySched[dayKey] || '';
-      const { shift, covering_store, confirmed, isConfirmed } = normalizeShift(rawVal);
+      const { shift, covering_store, confirmed, isConfirmed, options } = normalizeShift(rawVal);
       const isOff = !shift || shift === 'off';
       const shiftInfo = SHIFTS[shift] || null;
       const hours = isOff ? 0 : getShiftHours(shift);
@@ -253,10 +268,12 @@ export default function EmployeeSchedule() {
         isSupport,
         swapInfo,
         isOff,
+        isEmpty: !shift,
         shiftInfo,
         hours,
         rawVal,
         restWarning,
+        options,
         isConfirmed: confirmed ?? isConfirmed ?? true
       };
     });
@@ -297,7 +314,7 @@ export default function EmployeeSchedule() {
   };
 
   return (
-    <div className="flex flex-col min-h-0 h-full w-full max-w-full bg-slate-50 relative print:bg-white print:block overflow-x-hidden">
+    <div className="flex flex-col shrink-0 md:shrink md:min-h-0 md:h-full w-full max-w-full bg-slate-50 relative print:bg-white print:block overflow-x-hidden">
       {/* Modals */}
       <ShiftSwapModal
         isOpen={showSwapModal}
@@ -391,60 +408,9 @@ export default function EmployeeSchedule() {
           </div>
 
           {/* Right: Week Controls & Quick Register */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Week Selector */}
-            <div className="flex items-center bg-slate-100 rounded-lg border border-slate-200 p-0.5">
-              <button
-                onClick={() => {
-                  const parts = currentWeek.split('-').map(Number);
-                  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                  d.setDate(d.getDate() - 7);
-                  const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  setCurrentWeek(wKey);
-                }}
-                className="p-1 hover:bg-white rounded text-slate-600 cursor-pointer"
-                title="Tuần trước"
-              >
-                <ChevronLeft size={14} />
-              </button>
-
-              <select
-                value={currentWeek}
-                onChange={e => setCurrentWeek(e.target.value)}
-                className="border-none bg-transparent text-blue-700 font-bold text-xs outline-none px-2 cursor-pointer"
-              >
-                {(() => {
-                  const list = listNearbyWeeks();
-                  if (!list.some(item => item.key === currentWeek)) {
-                    const parts = currentWeek.split('-').map(Number);
-                    const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                    list.push({ key: currentWeek, offset: null, startDate: d, endDate: new Date(d.getTime() + 6 * 86400000), tag: 'Tuần đã chọn' });
-                    list.sort((a, b) => a.startDate - b.startDate);
-                  }
-                  return list.map(item => {
-                    const wStart = item.startDate;
-                    const wEnd = item.endDate || new Date(wStart.getTime() + 6 * 86400000);
-                    const startStr = `${String(wStart.getDate()).padStart(2, '0')}/${String(wStart.getMonth() + 1).padStart(2, '0')}`;
-                    const endStr = `${String(wEnd.getDate()).padStart(2, '0')}/${String(wEnd.getMonth() + 1).padStart(2, '0')}`;
-                    return <option key={item.key} value={item.key}>{item.tag} ({startStr} → {endStr})</option>;
-                  });
-                })()}
-              </select>
-
-              <button
-                onClick={() => {
-                  const parts = currentWeek.split('-').map(Number);
-                  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                  d.setDate(d.getDate() + 7);
-                  const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  setCurrentWeek(wKey);
-                }}
-                className="p-1 hover:bg-white rounded text-slate-600 cursor-pointer"
-                title="Tuần sau"
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
+          <div className="flex w-full sm:w-auto min-w-0 items-center gap-2 flex-wrap">
+            {/* Chọn tuần bằng lịch tháng (02/12/2026) */}
+            <WeekPicker value={currentWeek} onChange={setCurrentWeek} />
 
             {/* Quick Next Week Jump */}
             {!isFutureWeek && (
@@ -632,7 +598,15 @@ export default function EmployeeSchedule() {
       </details>
 
       {/* VIEW 1: LỊCH BIỂU THẺ CÁ NHÂN (CARD VIEW - TỐI ƯU MOBILE & TRỰC QUAN) */}
-      {displayView === 'card' && (
+      {weekNotCached && (
+        <div role="alert" className="m-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 space-y-2">
+          <p><strong>Tuần này chưa được lưu trên máy.</strong> Đang mất mạng nên chưa tải được lịch tuần {currentWeek}.</p>
+          <p>Hãy kết nối mạng để xem, hoặc quay về tuần đã lưu.</p>
+          <button type="button" onClick={() => setCurrentWeek(getCurrentMondayWeek())} className="min-h-11 px-4 rounded-lg bg-white border border-amber-300 font-semibold">Về tuần này</button>
+        </div>
+      )}
+
+      {!weekNotCached && displayView === 'card' && (
         <div className="flex-1 overflow-auto p-3 sm:p-5 space-y-4">
           {/* Enhanced Personal Mini-Dashboard */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -772,21 +746,27 @@ export default function EmployeeSchedule() {
                   }`}
                   title={[
                     card.dayFullName,
-                    card.isOff ? 'OFF' : card.shift,
+                    card.isEmpty ? 'Chưa đăng ký' : card.isOff ? 'OFF' : (card.options?.length > 1 ? card.options.join(', ') : card.shift),
                     card.isSupport ? `Hỗ trợ ${storeLabel(card.covering_store)}` : '',
                     card.swapInfo?.label || ''
                   ].filter(Boolean).join(' · ')}
                 >
                   <div className="text-[10px] font-black text-slate-700">{card.dayKey}</div>
                   <div className="text-[8.5px] font-mono text-slate-400 font-semibold">{card.dateFormatted.slice(0, 5)}</div>
-                  <div className="text-[10px] font-bold text-slate-800 truncate mt-0.5">
-                    {card.isOff ? 'OFF' : (card.shift || '—')}
-                  </div>
+                  {(() => {
+                    // Ca đã chốt có nền màu ca (giống bảng SM); chưa chốt/OFF/trống giữ chữ thường.
+                    const c = !card.isEmpty && !card.isOff && card.isConfirmed !== false && !(card.options?.length > 1) ? shiftColors(card.shift) : null;
+                    return (
+                      <div className={`text-[10px] font-bold truncate mt-0.5 rounded ${c ? 'py-0.5' : 'text-slate-800'}`} style={c ? { backgroundColor: c.bg, color: c.text } : undefined} data-testid={c ? 'week-strip-shift' : undefined}>
+                        {card.isEmpty ? '—' : card.isOff ? 'OFF' : card.options?.length > 1 ? `${card.options.length} ca` : card.shift}
+                      </div>
+                    );
+                  })()}
                   {card.isSupport && (
-                    <div className="text-[9px] font-black text-amber-700 truncate">→ {card.covering_store}</div>
+                    <div className="text-[10px] font-black text-amber-700 truncate">→ {card.covering_store}</div>
                   )}
                   {card.swapInfo && (
-                    <div className={`text-[9px] font-black truncate ${card.swapInfo.pending ? 'text-indigo-700' : 'text-emerald-700'}`}>
+                    <div className={`text-[10px] font-black truncate ${card.swapInfo.pending ? 'text-indigo-700' : 'text-emerald-700'}`}>
                       ⇄ {card.swapInfo.kind === 'swap-out' ? 'đi' : card.swapInfo.kind === 'swap-in' ? 'nhận' : 'đổi'}
                     </div>
                   )}
@@ -822,38 +802,7 @@ export default function EmployeeSchedule() {
               <CalendarIcon size={15} className="text-blue-600" />
               <span>Chi tiết 7 ngày trong tuần</span>
             </div>
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <button
-                type="button"
-                onClick={() => {
-                  const parts = currentWeek.split('-').map(Number);
-                  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                  d.setDate(d.getDate() - 7);
-                  const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  setCurrentWeek(wKey);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                title="Xem tuần trước"
-              >
-                <ChevronLeft size={13} />
-                <span>Tuần trước</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const parts = currentWeek.split('-').map(Number);
-                  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                  d.setDate(d.getDate() + 7);
-                  const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                  setCurrentWeek(wKey);
-                }}
-                className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer shadow-2xs"
-                title="Xem tuần sau"
-              >
-                <span>Tuần sau</span>
-                <ChevronRight size={13} />
-              </button>
-            </div>
+            <WeekPicker value={currentWeek} onChange={setCurrentWeek} />
           </div>
 
           {/* 7 Daily Cards Grid */}
@@ -888,19 +837,19 @@ export default function EmployeeSchedule() {
                     </div>
                     <div className="flex flex-col items-end gap-0.5">
                       {card.isToday && (
-                        <span className="px-2 py-0.5 bg-white text-blue-700 rounded-full font-black text-[9px] uppercase tracking-wider shadow-xs">
+                        <span className="px-2 py-0.5 bg-white text-blue-700 rounded-full font-black text-[10px] uppercase tracking-wider shadow-xs">
                           Hôm nay
                         </span>
                       )}
                       {card.isSupport && (
-                        <span className={`px-1.5 py-0.5 rounded-full font-black text-[8px] uppercase tracking-wide ${
+                        <span className={`px-1.5 py-0.5 rounded-full font-black text-[10px] uppercase tracking-wide ${
                           card.isToday ? 'bg-amber-200 text-amber-900' : 'bg-amber-100 text-amber-800'
                         }`}>
                           Hỗ trợ
                         </span>
                       )}
                       {card.swapInfo && (
-                        <span className={`px-1.5 py-0.5 rounded-full font-black text-[8px] uppercase tracking-wide ${
+                        <span className={`px-1.5 py-0.5 rounded-full font-black text-[10px] uppercase tracking-wide ${
                           card.swapInfo.pending
                             ? (card.isToday ? 'bg-indigo-200 text-indigo-900' : 'bg-indigo-100 text-indigo-800')
                             : (card.isToday ? 'bg-emerald-200 text-emerald-900' : 'bg-emerald-100 text-emerald-800')
@@ -913,7 +862,13 @@ export default function EmployeeSchedule() {
 
                   {/* Card Body: Shift Details */}
                   <div className="p-3.5 space-y-2.5 flex-1 flex flex-col justify-center">
-                    {card.isOff ? (
+                    {card.isEmpty ? (
+                      // Ngày chưa đăng ký khác ngày đã chọn nghỉ (02/12/2026): trước đây cùng hiện "NGHỈ (OFF)" nên NV tưởng đã đăng ký.
+                      <div className="text-center py-3 rounded-lg border border-dashed border-slate-300">
+                        <div className="font-bold text-slate-600 text-sm">Chưa đăng ký</div>
+                        <div className="text-xs text-slate-500 mt-0.5">{canEdit ? 'Chọn ca rảnh hoặc Nghỉ ở bên dưới' : 'Chưa có ca làm'}</div>
+                      </div>
+                    ) : card.isOff ? (
                       <div className="text-center py-3">
                         <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-1.5">
                           <Coffee size={18} />
@@ -950,10 +905,10 @@ export default function EmployeeSchedule() {
                             }
                           }
                         >
-                          <div>{card.shift}</div>
+                          <div>{!card.isConfirmed && card.options.length > 1 ? card.options.join(' · ') : card.shift}</div>
                           {!card.isConfirmed && (
                             <div className="text-[10px] font-semibold text-slate-500 mt-0.5">
-                              (Lịch rảnh đăng ký - Chưa chốt)
+                              {card.options.length > 1 ? `Rảnh ${card.options.length} ca · chờ SM xếp 1 ca` : '(Lịch rảnh đăng ký - Chưa chốt)'}
                             </div>
                           )}
                         </div>
@@ -1029,17 +984,7 @@ export default function EmployeeSchedule() {
                     {/* Interactive Shift Changer (Khi lịch đang mở) */}
                     {canEdit && (
                       <div className="pt-2 border-t border-slate-100 mt-auto">
-                        <label className="block text-[10px] font-bold text-slate-500 mb-1">Đăng ký ca ngày này:</label>
-                        <select
-                          className="w-full p-1.5 border border-slate-300 rounded-lg text-xs bg-white font-bold text-slate-700 outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer shadow-xs"
-                          value={card.shift || 'off'}
-                          onChange={e => handleShiftChange(user, card.dayKey, e.target.value)}
-                        >
-                          <option value="off">OFF</option>
-                          {Object.keys(SHIFTS).filter(s => s !== 'off').map(s => (
-                            <option key={s} value={s}>{s}</option>
-                          ))}
-                        </select>
+                        <AvailabilityPicker value={card.rawVal} dayLabel={card.dayKey} onSave={v => handleShiftChange(user, card.dayKey, v)} />
                       </div>
                     )}
                   </div>
@@ -1047,37 +992,9 @@ export default function EmployeeSchedule() {
             })}
           </div>
 
-          {/* Thanh chuyển Tuần ở cuối danh sách 7 ngày (tiện bấm bằng 1 tay trên điện thoại không cần cuộn lên đầu) */}
-          <div className="flex items-center justify-between gap-2 bg-white rounded-2xl border border-slate-200 p-3 shadow-xs">
-            <button
-              type="button"
-              onClick={() => {
-                const parts = currentWeek.split('-').map(Number);
-                const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                d.setDate(d.getDate() - 7);
-                const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                setCurrentWeek(wKey);
-              }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            >
-              <ChevronLeft size={14} />
-              <span>Tuần trước</span>
-            </button>
-            <span className="text-xs font-mono font-bold text-slate-500 hidden sm:inline">Tuần {currentWeek}</span>
-            <button
-              type="button"
-              onClick={() => {
-                const parts = currentWeek.split('-').map(Number);
-                const d = new Date(parts[0], parts[1] - 1, parts[2]);
-                d.setDate(d.getDate() + 7);
-                const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-                setCurrentWeek(wKey);
-              }}
-              className="flex-1 sm:flex-initial px-3 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
-            >
-              <span>Tuần sau</span>
-              <ChevronRight size={14} />
-            </button>
+          {/* Chọn tuần ở cuối danh sách 7 ngày (tiện bấm bằng 1 tay, không cần cuộn lên đầu) */}
+          <div className="flex justify-center bg-white rounded-2xl border border-slate-200 p-3 shadow-xs">
+            <WeekPicker value={currentWeek} onChange={setCurrentWeek} className="sm:w-auto" />
           </div>
         </div>
       )}
@@ -1093,9 +1010,9 @@ export default function EmployeeSchedule() {
                 ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                 : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
             }`}
-            title="Xem toàn bộ lịch các cửa hàng trong cùng cụm quản lý của SM"
+            title="Xem lịch tất cả cửa hàng bạn làm việc"
           >
-            🏢 Tất cả cửa hàng (Cụm SM)
+            Tất cả cửa hàng của tôi
           </button>
           {visibleDepts.map(id => (
             <button key={id}
@@ -1113,8 +1030,23 @@ export default function EmployeeSchedule() {
         </div>
       )}
 
-      {displayView === 'table' && <StoreDaySchedule groupedEmployees={groupedEmps} schedule={weekSchedule} week={currentWeek} userId={user?.id} />}
-      {displayView === 'table' && (
+      {!weekNotCached && displayView === 'table' && (
+        // Hướng dẫn đăng ký ngay trên bảng cả cửa hàng (02/12/2026): NV báo "đăng ký ở lịch cả cửa hàng không được".
+        <div data-testid="store-register-hint" className={`print:hidden mx-2 mt-2 rounded-xl border px-3 py-2 text-sm font-semibold ${canRegister ? 'border-emerald-300 bg-emerald-50 text-emerald-900' : 'border-amber-300 bg-amber-50 text-amber-900'}`}>
+          {canRegister
+            ? <>Đang mở đăng ký: chạm vào ô ở dòng <b>"Bạn"</b> (viền xanh) để chọn ca rảnh hoặc Nghỉ.</>
+            : !isFutureWeek
+              ? <span className="flex flex-wrap items-center gap-2">Tuần này đã qua hạn đăng ký.
+                  <button type="button" data-testid="go-register-next-week" onClick={() => setCurrentWeek(nextWeekDateStr)} className="min-h-10 rounded-lg bg-emerald-600 px-3 font-bold text-white">Đăng ký tuần sau</button></span>
+              : !deadlineReady
+                ? 'Đang kiểm tra hạn đăng ký…'
+                : isDeadlineExpired
+                ? `Đã hết hạn đăng ký tuần này${deadlineInfo?.formattedDeadline ? ` (${deadlineInfo.formattedDeadline})` : ''}. Cần thay đổi thì báo Cửa hàng trưởng.`
+                : 'Lịch tuần này đã chốt, không đăng ký thêm được. Cần thay đổi thì báo Cửa hàng trưởng.'}
+        </div>
+      )}
+      {!weekNotCached && displayView === 'table' && <StoreWeekSchedule className="sm:hidden" groupedEmployees={groupedEmps} schedule={weekSchedule} week={currentWeek} userId={user?.id} canRegister={canRegister} onRegister={(day, value) => handleShiftChange(user, day, value)} />}
+      {!weekNotCached && displayView === 'table' && (
         <div className="hidden sm:block min-h-0 flex-1 overflow-auto excel-table-container touch-auto bg-slate-100 p-2 relative print:p-0 print:m-0 print:bg-white print:overflow-visible print:block print:h-auto">
           {(supportDaysThisWeek.length > 0 || swapDaysThisWeek.length > 0) && (
             <div className="print:hidden mb-2 bg-white border border-slate-200 rounded-xl px-3 py-2 text-[11px] flex flex-wrap gap-x-4 gap-y-1">
@@ -1134,13 +1066,9 @@ export default function EmployeeSchedule() {
             <table className="excel-table print:w-full">
               <thead>
                 <tr className="bg-slate-200 border-b border-slate-300">
-                  <th className="hidden sm:table-cell min-w-[48px] w-[48px] max-w-[48px] text-center font-bold text-slate-700 text-xs sticky left-0 z-20 bg-slate-200 border-r border-slate-300">STT</th>
-                  <th className="hidden md:table-cell min-w-[96px] w-[96px] max-w-[96px] text-center font-bold text-slate-700 text-xs sticky z-20 bg-slate-200 border-r border-slate-300" style={{ left: '48px' }}>Mã NV</th>
-                  <th className="min-w-[125px] sm:min-w-[150px] md:min-w-[200px] w-[125px] sm:w-[150px] md:w-[200px] max-w-[125px] sm:max-w-[150px] md:max-w-[200px] text-left font-bold text-slate-700 text-xs sticky z-30 bg-slate-200 border-r border-slate-300 px-2 sm:px-3 left-0 sm:left-[48px] md:left-[144px] shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)]">
+                  <th className="min-w-[160px] md:min-w-[200px] w-[160px] md:w-[200px] max-w-[160px] md:max-w-[200px] text-left font-bold text-slate-700 text-xs sticky z-30 bg-slate-200 border-r border-slate-300 px-3 left-0 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)]">
                     Họ và Tên
                   </th>
-                  <th className="hidden md:table-cell min-w-[80px] w-[80px] max-w-[80px] text-center font-bold text-slate-700 text-xs border-r border-slate-300">Vị trí</th>
-                  <th className="hidden lg:table-cell min-w-[80px] w-[80px] max-w-[80px] text-center font-bold text-slate-700 text-xs border-r border-slate-300">Cửa hàng</th>
 
                   {/* 7 Cột Ngày Trong Tuần */}
                   {activeDays.map((day, idx) => {
@@ -1171,7 +1099,7 @@ export default function EmployeeSchedule() {
                           <span className="text-xs font-black">{day}</span>
                           {dateStr && <span className="text-[10px] font-mono font-bold opacity-80 mt-0.5">{dateStr}</span>}
                           {isToday && (
-                            <span className="text-[8px] uppercase tracking-tighter bg-blue-600 text-white px-1 rounded font-black mt-0.5 shadow-2xs">
+                            <span className="text-[10px] uppercase tracking-tighter bg-blue-600 text-white px-1 rounded font-black mt-0.5 shadow-2xs">
                               Hôm nay
                             </span>
                           )}
@@ -1181,7 +1109,6 @@ export default function EmployeeSchedule() {
                   })}
 
                   <th className="min-w-[64px] w-[64px] text-center font-bold text-slate-800 text-xs border-r border-slate-300 bg-slate-200">Tổng giờ</th>
-                  <th className="min-w-[56px] w-[56px] text-center font-bold text-slate-800 text-xs bg-slate-200">Số ca</th>
                 </tr>
               </thead>
               <tbody>
@@ -1193,8 +1120,8 @@ export default function EmployeeSchedule() {
                   return (
                     <React.Fragment key={dept}>
                       <tr className="bg-slate-100 font-bold border-b border-slate-300">
-                        <td colSpan={activeDays.length + 7} className="px-4 py-1.5 text-blue-800 text-xs sticky left-0 z-10 bg-slate-100">
-                          🏬 CỬA HÀNG: {dept} ({filteredList.length} nhân sự)
+                        <td colSpan={activeDays.length + 2} className="px-4 py-1.5 text-blue-800 text-xs sticky left-0 z-10 bg-slate-100">
+                          Cửa hàng {dept} · {filteredList.length} người
                         </td>
                       </tr>
 
@@ -1202,7 +1129,7 @@ export default function EmployeeSchedule() {
                         const empSched = weekSchedule[emp.id] || {};
                         const isMe = emp.id === user?.id;
 
-                        const { totalHours: totalH, totalShifts } = calculateEmployeeWeeklyHours(
+                        const { totalHours: totalH } = calculateEmployeeWeeklyHours(
                           emp,
                           empSched,
                           activeDays,
@@ -1219,13 +1146,7 @@ export default function EmployeeSchedule() {
                               isMe ? 'bg-blue-50/70 font-bold ring-2 ring-blue-500/40' : ''
                             }`}
                           >
-                            <td className={`hidden sm:table-cell text-center font-mono text-xs sticky left-0 z-10 border-r border-slate-300 ${isMe ? 'bg-blue-100 text-blue-900 font-black' : 'bg-white text-slate-400'}`}>
-                              {idx + 1}
-                            </td>
-                            <td className={`hidden md:table-cell text-center font-mono text-xs sticky z-10 border-r border-slate-300 ${isMe ? 'bg-blue-100 text-blue-900 font-black' : 'bg-white text-slate-600'}`} style={{ left: '48px' }}>
-                              {emp.id}
-                            </td>
-                            <td className={`min-w-[125px] sm:min-w-[150px] md:min-w-[200px] w-[125px] sm:w-[150px] md:w-[200px] max-w-[125px] sm:max-w-[150px] md:max-w-[200px] font-bold text-xs sticky z-20 border-r border-slate-300 px-2 sm:px-3 left-0 sm:left-[48px] md:left-[144px] shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] truncate ${
+                            <td className={`min-w-[160px] md:min-w-[200px] w-[160px] md:w-[200px] max-w-[160px] md:max-w-[200px] font-bold text-xs sticky z-20 border-r border-slate-300 px-3 left-0 shadow-[3px_0_6px_-2px_rgba(0,0,0,0.12)] truncate ${
                               isMe ? 'bg-blue-100 text-blue-900 font-black' : 'bg-white text-slate-800'
                             }`}>
                               <div className="flex items-center gap-1.5">
@@ -1236,12 +1157,6 @@ export default function EmployeeSchedule() {
                                   </span>
                                 )}
                               </div>
-                            </td>
-                            <td className="text-center text-xs text-slate-600 border-r border-slate-300">
-                              {emp.role || emp.type}
-                            </td>
-                            <td className="text-center text-xs font-semibold text-blue-700 border-r border-slate-300">
-                              {emp.dept}
                             </td>
 
                             {/* Ô Ca Làm Việc */}
@@ -1268,7 +1183,7 @@ export default function EmployeeSchedule() {
                                   />
                                   {swapInfo && (
                                     <span
-                                      className={`pointer-events-none absolute top-0 right-0 text-[8px] font-black leading-none px-0.5 rounded-bl ${
+                                      className={`pointer-events-none absolute top-0 right-0 text-[10px] font-black leading-none px-0.5 rounded-bl ${
                                         swapInfo.pending ? 'bg-indigo-600 text-white' : 'bg-emerald-600 text-white'
                                       }`}
                                     >
@@ -1287,11 +1202,6 @@ export default function EmployeeSchedule() {
                             }`}>
                               {isPTOvertimed && <span>⚠️ </span>}
                               <span>{totalH}h</span>
-                            </td>
-
-                            {/* Số Ca */}
-                            <td className="min-w-[56px] w-[56px] text-center font-bold text-xs text-slate-700 bg-slate-50">
-                              {totalShifts} ca
                             </td>
                           </tr>
                         );

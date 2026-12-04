@@ -3,8 +3,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from test_stability_db import sql, actor, DB, ROOT
 
-sql((ROOT / 'docs/sql_password_reset_otps.sql').read_text(encoding='utf-8'))
-assert (ROOT / 'docs/sql_password_reset_otps.sql').read_bytes() == (ROOT / 'supabase/migrations/20260927000000_password_reset_otps.sql').read_bytes()
+sql((ROOT / 'supabase/migrations/20260927000000_password_reset_otps.sql').read_text(encoding='utf-8'))
 good, bad = 'a' * 64, 'b' * 64
 def rpc(name, args):
     return json.loads(sql(f"SET ROLE service_role; SELECT {name}({args});").splitlines()[-1])

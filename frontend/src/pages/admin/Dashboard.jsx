@@ -3,13 +3,16 @@ import { useStore } from '../../store/useStore';
 import { SHIFTS } from '../../data/initialData';
 import { getShiftCode, normalizeShift } from '../../utils/shiftHelper';
 import ManagerActionList from '../../components/ManagerActionList';
-import { AlertTriangle, Clock, Building2, Download, Search, FileSpreadsheet, ArrowRight, TrendingUp, Calendar, ChevronLeft, ChevronRight, Eye, X, DatabaseBackup, Zap, Bot, BarChart3 } from 'lucide-react';
+import { AlertTriangle, Clock, Building2, Download, Search, FileSpreadsheet, ArrowRight, TrendingUp, Calendar, Eye, X, DatabaseBackup, Zap, Bot, BarChart3 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import DashboardCharts from '../../components/DashboardCharts';
 import StaffingGapChart from '../../components/charts/StaffingGapChart';
 import KpiCardsGrid from '../../components/dashboard/KpiCardsGrid';
 import MonthConfirmWidget from '../../components/dashboard/MonthConfirmWidget';
+import OverviewVisuals from '../../components/dashboard/OverviewVisuals';
+import AppFeedbackCard from '../../components/dashboard/AppFeedbackCard';
 import { visibleStoresForAdmin } from '../../utils/dataScope';
+import { belongsToStore } from '../../utils/employeeSupport';
 import StoreBreakdownCards from '../../components/dashboard/StoreBreakdownCards';
 import EmployeeDemographicsWidget from '../../components/dashboard/EmployeeDemographicsWidget';
 import OperationsInsightsWidget from '../../components/dashboard/OperationsInsightsWidget';
@@ -18,10 +21,12 @@ import AICopilotAnalyticsWidget from '../../components/dashboard/AICopilotAnalyt
 import { downloadOFCReportXlsx } from '../../utils/exportOFC';
 import { toast } from '../../components/ui/toastStore';
 import { downloadBackupXlsx } from '../../utils/exportBackup';
-import { canPickStore } from '../../lib/authSession';
+import { canPickStore, canManageStoreList } from '../../lib/authSession';
 import { useShallow } from 'zustand/react/shallow';
 import { WEEK_DAYS, formatISODate } from '../../data/constants';
-import { dashboardCycleDates, dashboardWeekOptions, payrollMonthKey, switchDashboardPeriod } from '../../utils/dashboardPeriod';
+import WeekPicker from '../../components/schedule/WeekPicker';
+import MonthPicker from '../../components/schedule/MonthPicker';
+import { dashboardCycleDates, payrollMonthKey, switchDashboardPeriod } from '../../utils/dashboardPeriod';
 import { useWorkspaceBranding } from '../../hooks/useWorkspaceBranding';
 
 // Ô lịch / mảng trống dùng chung — giữ tham chiếu ổn định cho useMemo & React.memo
@@ -29,7 +34,7 @@ const EMPTY_SCHED = {};
 
 export default function Dashboard() {
   const branding = useWorkspaceBranding();
-  const { employees, schedule, currentWeek, setCurrentWeek, stores, user, shelves, shelfItems, ensureWeeksLoaded } = useStore(useShallow((s) => ({ employees: s.employees, schedule: s.schedule, currentWeek: s.currentWeek, setCurrentWeek: s.setCurrentWeek, stores: s.stores, user: s.user, shelves: s.shelves, shelfItems: s.shelfItems, ensureWeeksLoaded: s.ensureWeeksLoaded })));
+  const { employees, schedule, currentWeek, setCurrentWeek, stores, user, shelves, shelfItems, ensureWeeksLoaded, scheduleWeeks } = useStore(useShallow((s) => ({ employees: s.employees, schedule: s.schedule, currentWeek: s.currentWeek, setCurrentWeek: s.setCurrentWeek, stores: s.stores, user: s.user, shelves: s.shelves, shelfItems: s.shelfItems, ensureWeeksLoaded: s.ensureWeeksLoaded, scheduleWeeks: s.scheduleWeeks })));
   const pickStore = canPickStore(user);
   const weekSchedule = schedule[currentWeek] || EMPTY_SCHED;
 
@@ -40,7 +45,6 @@ export default function Dashboard() {
 
   // Chọn chu kỳ tháng (YYYY-MM)
   const [selectedMonthCycle, setSelectedMonthCycle] = useState(() => payrollMonthKey(currentWeek));
-  const availableWeeks = useMemo(() => dashboardWeekOptions(selectedMonthCycle, currentWeek), [selectedMonthCycle, currentWeek]);
   const handleViewModeChange = (mode) => {
     if (mode === viewMode) return;
     const next = switchDashboardPeriod(mode, selectedMonthCycle, currentWeek);
@@ -49,68 +53,7 @@ export default function Dashboard() {
     setViewMode(mode);
   };
 
-  const availableMonths = useMemo(() => {
-    const [y, m] = selectedMonthCycle.split('-').map(Number);
-    const list = [];
-    const now = new Date();
-    const [currentRealYear, currentRealMonth] = payrollMonthKey(formatISODate(now)).split('-').map(Number);
-
-    // Hiển thị danh sách 13 tháng xoay quanh tháng đang chọn
-    for (let i = -6; i <= 6; i++) {
-      const d = new Date(y, (m - 1) + i, 1);
-      const curY = d.getFullYear();
-      const curM = d.getMonth() + 1;
-
-      let prevM = curM - 1;
-      let prevY = curY;
-      if (prevM < 1) { prevM = 12; prevY--; }
-
-      const prevMStr = prevM.toString().padStart(2, '0');
-      const curMStr = curM.toString().padStart(2, '0');
-      const key = `${curY}-${curMStr}`; // Đồng bộ YYYY-MM
-
-      const isCurrent = curY === currentRealYear && curM === currentRealMonth;
-      let label = `Tháng ${curMStr}/${curY} (26/${prevMStr} → 25/${curMStr})`;
-      if (isCurrent) {
-        label = `📍 Tháng ${curMStr}/${curY} (26/${prevMStr} → 25/${curMStr}) [Hiện tại]`;
-      }
-
-      list.push({ key, label, year: curY, month: curM });
-    }
-    return list;
-  }, [selectedMonthCycle]);
-
-  const handlePrevMonth = () => {
-    const [y, m] = selectedMonthCycle.split('-').map(Number);
-    let newM = m - 1;
-    let newY = y;
-    if (newM < 1) { newM = 12; newY--; }
-    setSelectedMonthCycle(`${newY}-${String(newM).padStart(2, '0')}`);
-  };
-
-  const handleNextMonth = () => {
-    const [y, m] = selectedMonthCycle.split('-').map(Number);
-    let newM = m + 1;
-    let newY = y;
-    if (newM > 12) { newM = 1; newY++; }
-    setSelectedMonthCycle(`${newY}-${String(newM).padStart(2, '0')}`);
-  };
-
-  const handlePrevWeek = () => {
-    const parts = currentWeek.split('-');
-    const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    d.setDate(d.getDate() - 7);
-    const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    setCurrentWeek(wKey);
-  };
-
-  const handleNextWeek = () => {
-    const parts = currentWeek.split('-');
-    const d = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-    d.setDate(d.getDate() + 7);
-    const wKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    setCurrentWeek(wKey);
-  };
+  const thisCycle = useMemo(() => payrollMonthKey(formatISODate(new Date())), []);
 
   // Bộ lọc
   const [search, setSearch] = useState('');
@@ -164,16 +107,17 @@ export default function Dashboard() {
     return actual;
   };
 
+  const splitDepts = (deptStr) => String(deptStr || '').split(',').map(d => d.trim()).filter(Boolean);
+
   // 1. Danh sách nhân viên theo cửa hàng đang chọn (hoặc toàn chuỗi nếu ALL)
   const currentDeptEmployees = useMemo(() => {
     let list = employees;
-    // Nếu user không thể pick store toàn quyền (OFC/Admin), họ bị giới hạn bởi visibleStores
     if (!pickStore && visibleStores.length > 0) {
-      const allowedDepts = new Set(visibleStores.map(s => s.id));
-      list = list.filter(e => allowedDepts.has(e.dept));
+      const allowedSet = new Set(visibleStores.map(s => s.id));
+      list = list.filter(e => splitDepts(e.dept).some(d => allowedSet.has(d)));
     }
     if (filterDept !== 'ALL') {
-      list = list.filter(e => e.dept === filterDept);
+      list = list.filter(e => belongsToStore(e.dept, filterDept));
     }
     return list;
   }, [employees, filterDept, pickStore, visibleStores]);
@@ -284,13 +228,17 @@ export default function Dashboard() {
   const storeStats = useMemo(() => {
     const map = {};
     employees.forEach(emp => {
-      if (!pickStore && allowedDepts.size > 0 && !allowedDepts.has(emp.dept)) return;
-      if (!map[emp.dept]) {
-        map[emp.dept] = { dept: emp.dept, totalEmps: 0, ptEmps: 0, ptOver91: 0, ptUnderMin: 0, totalHours: 0 };
+      const empDepts = splitDepts(emp.dept);
+      if (!pickStore && allowedDepts.size > 0 && !empDepts.some(d => allowedDepts.has(d))) return;
+      const targetDept = (!pickStore && allowedDepts.size > 0)
+        ? (empDepts.find(d => allowedDepts.has(d)) || empDepts[0] || emp.dept)
+        : (empDepts[0] || emp.dept);
+      if (!map[targetDept]) {
+        map[targetDept] = { dept: targetDept, totalEmps: 0, ptEmps: 0, ptOver91: 0, ptUnderMin: 0, totalHours: 0 };
       }
-      map[emp.dept].totalEmps++;
+      map[targetDept].totalEmps++;
       const isPT = emp.type === 'PARTTIME' || emp.type === 'STPT' || (emp.role && emp.role.includes('PT'));
-      if (isPT) map[emp.dept].ptEmps++;
+      if (isPT) map[targetDept].ptEmps++;
 
       const empSched = weekSchedule[emp.id] || {};
       let empHours = 0;
@@ -333,12 +281,12 @@ export default function Dashboard() {
         });
       }
 
-      map[emp.dept].totalHours += empHours;
+      map[targetDept].totalHours += empHours;
       if (isPT) {
         if (viewMode === 'month' ? empHours > 91 : empHours > 23) {
-          map[emp.dept].ptOver91++;
+          map[targetDept].ptOver91++;
         } else if (empHours > 0 && (viewMode === 'month' ? empHours < 64 : empHours < 16)) {
-          map[emp.dept].ptUnderMin++;
+          map[targetDept].ptUnderMin++;
         }
       }
     });
@@ -366,12 +314,13 @@ export default function Dashboard() {
 
     let empsWorkingToday = 0;
     employees.forEach(emp => {
-      if (!pickStore && allowedDepts.size > 0 && !allowedDepts.has(emp.dept)) return;
-      if (filterDept !== 'ALL' && emp.dept !== filterDept) return;
+      const empDepts = splitDepts(emp.dept);
+      if (!pickStore && allowedDepts.size > 0 && !empDepts.some(d => allowedDepts.has(d))) return;
+      if (filterDept !== 'ALL' && !belongsToStore(emp.dept, filterDept)) return;
 
       const s = weekSchedule[emp.id]?.[dayKey];
-      const actual = getShiftCode(s);
-      if (actual && actual !== 'off') empsWorkingToday++;
+      const parsed = normalizeShift(s);
+      if (parsed.confirmed !== false && parsed.shift && parsed.shift !== 'off') empsWorkingToday++;
     });
 
     let storeShelves = (shelves || []);
@@ -571,45 +520,9 @@ export default function Dashboard() {
 
             <div className="hidden sm:block w-px h-5 bg-slate-300 mx-1.5 shrink-0"></div>
 
-            <div className="flex items-center min-w-0 max-w-full">
-              <button
-                onClick={viewMode === 'month' ? handlePrevMonth : handlePrevWeek}
-                className="p-1 hover:bg-slate-200/80 rounded-md text-slate-600 transition-colors cursor-pointer"
-                title={viewMode === 'month' ? 'Tháng trước' : 'Tuần trước'}
-              >
-                <ChevronLeft size={16} />
-              </button>
-
-              {viewMode === 'month' ? (
-                <select
-                  aria-label="Kỳ công Dashboard"
-                  value={selectedMonthCycle}
-                  onChange={e => setSelectedMonthCycle(e.target.value)}
-                  className="border-none bg-transparent text-blue-700 font-bold text-xs outline-none px-2 cursor-pointer max-w-[210px] sm:max-w-none"
-                >
-                  {availableMonths.map(m => (
-                    <option key={m.key} value={m.key}>{m.label}</option>
-                  ))}
-                </select>
-              ) : (
-                <select
-                  aria-label="Tuần Dashboard"
-                  value={currentWeek}
-                  onChange={e => setCurrentWeek(e.target.value)}
-                  className="min-w-0 border-none bg-transparent text-blue-700 font-bold text-xs outline-none px-2 cursor-pointer"
-                >
-                  {availableWeeks.map(w => <option key={w.key} value={w.key}>{w.label}</option>)}
-                </select>
-              )}
-
-              <button
-                onClick={viewMode === 'month' ? handleNextMonth : handleNextWeek}
-                className="p-1 hover:bg-slate-200/80 rounded-md text-slate-600 transition-colors cursor-pointer"
-                title={viewMode === 'month' ? 'Tháng sau' : 'Tuần sau'}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
+            {viewMode === 'month'
+              ? <MonthPicker value={selectedMonthCycle} onChange={setSelectedMonthCycle} currentKey={thisCycle} cycle />
+              : <WeekPicker value={currentWeek} onChange={setCurrentWeek} />}
           </div>
 
           {/* Scoped Excel export */}
@@ -680,8 +593,8 @@ export default function Dashboard() {
         </div>
 
         {/* Bộ chuyển nhanh Tháng / Tuần luôn đi theo khi cuộn trang */}
-        <div className="flex items-center gap-1.5 ml-auto pr-1">
-          <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+        <div className="flex shrink-0 max-w-full items-center gap-1.5 ml-auto pr-1">
+          <div className="inline-flex shrink-0 items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
             <button
               type="button"
               onClick={() => handleViewModeChange('month')}
@@ -702,27 +615,9 @@ export default function Dashboard() {
             </button>
           </div>
 
-          <div className="flex items-center bg-blue-50/80 border border-blue-200 rounded-xl p-0.5">
-            <button
-              type="button"
-              onClick={viewMode === 'month' ? handlePrevMonth : handlePrevWeek}
-              className="p-1 hover:bg-white rounded-lg text-blue-700 transition-colors cursor-pointer"
-              title={viewMode === 'month' ? 'Tháng trước' : 'Tuần trước'}
-            >
-              <ChevronLeft size={14} />
-            </button>
-            <span className="px-2 text-[11px] font-extrabold text-blue-800 whitespace-nowrap">
-              {viewMode === 'month' ? `T${selectedMonthCycle.split('-')[1]}/${selectedMonthCycle.split('-')[0]}` : `Tuần ${currentWeek.slice(8, 10)}/${currentWeek.slice(5, 7)}`}
-            </span>
-            <button
-              type="button"
-              onClick={viewMode === 'month' ? handleNextMonth : handleNextWeek}
-              className="p-1 hover:bg-white rounded-lg text-blue-700 transition-colors cursor-pointer"
-              title={viewMode === 'month' ? 'Tháng sau' : 'Tuần sau'}
-            >
-              <ChevronRight size={14} />
-            </button>
-          </div>
+          {viewMode === 'month'
+            ? <MonthPicker value={selectedMonthCycle} onChange={setSelectedMonthCycle} currentKey={thisCycle} />
+            : <WeekPicker value={currentWeek} onChange={setCurrentWeek} />}
         </div>
       </div>
 
@@ -744,6 +639,9 @@ export default function Dashboard() {
             onShowOvertime={() => { setFilterOnlyOvertime(true); handleTabChange('analytics'); setTimeout(() => document.getElementById('pt-detail-table')?.scrollIntoView({ behavior: 'smooth' }), 0); }}
             scrollToChart={scrollToChart}
           />
+
+          <OverviewVisuals employees={currentDeptEmployees} stores={visibleStores} weekSchedule={weekSchedule} scheduleWeeks={scheduleWeeks} week={currentWeek} filterDept={filterDept} />
+          {canManageStoreList(user) && <AppFeedbackCard />}
 
           <MonthConfirmWidget storeId={filterDept} cycleKey={selectedMonthCycle} />
 
@@ -829,30 +727,9 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-2.5 flex-wrap">
-            {/* Inline Period Navigator right on the PT Table Header */}
-            <div className="flex items-center bg-white border border-blue-200 rounded-xl p-0.5 shadow-2xs">
-              <button
-                type="button"
-                onClick={viewMode === 'month' ? handlePrevMonth : handlePrevWeek}
-                className="p-1.5 hover:bg-blue-50 rounded-lg text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
-                title={viewMode === 'month' ? 'Tháng trước' : 'Tuần trước'}
-              >
-                <ChevronLeft size={14} />
-              </button>
-              <span className="px-2 text-xs font-bold text-blue-700 whitespace-nowrap">
-                {viewMode === 'month'
-                  ? `Tháng ${selectedMonthCycle.split('-')[1]}/${selectedMonthCycle.split('-')[0]}`
-                  : `Tuần ${currentWeek.slice(8, 10)}/${currentWeek.slice(5, 7)}`}
-              </span>
-              <button
-                type="button"
-                onClick={viewMode === 'month' ? handleNextMonth : handleNextWeek}
-                className="p-1.5 hover:bg-blue-50 rounded-lg text-slate-600 hover:text-blue-700 transition-colors cursor-pointer"
-                title={viewMode === 'month' ? 'Tháng sau' : 'Tuần sau'}
-              >
-                <ChevronRight size={14} />
-              </button>
-            </div>
+            {viewMode === 'month'
+              ? <MonthPicker value={selectedMonthCycle} onChange={setSelectedMonthCycle} currentKey={thisCycle} cycle />
+              : <WeekPicker value={currentWeek} onChange={setCurrentWeek} />}
 
             {/* Search Input */}
             <div className="relative">
@@ -918,7 +795,7 @@ export default function Dashboard() {
                   cycleDates.map(d => (
                     <th key={d.key} className="p-1 border-r border-slate-300 text-center min-w-[56px] w-[56px] max-w-[56px]">
                       <span className="text-[11px] font-bold text-slate-800 block">{d.shortDisplay}</span>
-                      <span className={`text-[9px] font-bold block ${d.dayKey === 'CN' ? 'text-orange-600' : 'text-slate-500'}`}>{d.dayKey}</span>
+                      <span className={`text-[10px] font-bold block ${d.dayKey === 'CN' ? 'text-orange-600' : 'text-slate-500'}`}>{d.dayKey}</span>
                     </th>
                   ))
                 ) : (

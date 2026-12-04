@@ -16,6 +16,7 @@ export const AUDIT_PAGES = {
   '/employee/handbook': lazy(() => import('../pages/shared/Handbook')),
   '/employee/profile': lazy(() => import('../pages/employee/EmployeeProfile')),
   '/employee/change-password': lazy(() => import('../pages/employee/EmployeeChangePassword')),
+  '/scan': lazy(() => import('../pages/shared/ScanTool')),
   '/admin/dashboard': lazy(() => import('../pages/admin/Dashboard')),
   '/admin/schedule': lazy(() => import('../pages/admin/Schedule')),
   '/admin/timesheet': lazy(() => import('../pages/admin/Timesheet')),

@@ -4,6 +4,7 @@ import { useStore } from '../../store/useStore';
 import { BRAND_COLORS, brandingDraft, brandingSchema, canConfigureWorkspace, readBrandLogo } from '../../utils/workspaceBranding';
 import WorkspaceSettingsLayout, { SettingsSection, SettingsHelp, settingsInput, settingsButton } from '../../components/workspace/WorkspaceSettingsLayout';
 import BrandingPreview from '../../components/workspace/BrandingPreview';
+import PayrollRulesSettings from '../../components/workspace/PayrollRulesSettings';
 
 const steps = [
   { title: 'Thông tin đơn vị', text: 'Đặt tên ứng dụng, tên đơn vị và email hỗ trợ nếu cần.' },
@@ -327,6 +328,7 @@ export default function WorkspaceSettings() {
           </div>
         </div>
       </form>
+      <div className="mt-4 max-w-3xl"><PayrollRulesSettings /></div>
     </WorkspaceSettingsLayout>
   );
 }

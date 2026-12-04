@@ -24,3 +24,17 @@ Nguồn: Các yêu cầu và xác nhận của người dùng trong cuộc trao 
 
 Quy tắc kỹ thuật gốc: [AGENTS.md](../AGENTS.md) và [skill ngữ cảnh dự án](../.agents/skills/schedule-app-context/SKILL.md). Việc chưa xong: [dang-lam.md](../dang-lam.md).
 - **Thuật ngữ vai trò (người dùng xác nhận 02/12/2026):** OFC chính là Admin (quản lý khu vực/văn phòng), không phải nhân viên cửa hàng. Thống kê nhân sự cửa hàng chỉ đếm SM / Full-time / Part-time; OFC (Admin) tách riêng, không cộng vào tổng nhân viên cửa hàng. Giao diện nên ghi "Admin (OFC)" thay vì "Văn phòng".
+
+## Hướng phát triển để sau (03/12/2026)
+
+Nguồn: so sánh dự án với Deputy, When I Work, Homebase, 7shifts, MISA AMIS, Tanca, EasyHRM, Scandit, DLC Scan (03/12/2026). Người dùng chọn làm ngay **quét mã vạch bằng camera** (đã làm, xem `dang-lam.md`), các mục dưới **để phát triển sau**. Trạng thái: đề xuất, chưa làm.
+
+1. **Gợi ý xếp lịch tự động:** từ đăng ký rảnh + định biên + quy tắc (nghỉ 12h, ≤3 đêm, PT 23h/91h) tạo lịch nháp, SM chỉ duyệt/sửa. Hiện app chỉ kiểm tra và cảnh báo.
+2. **Xuất số liệu cho C&B / ezHR:** công đã chốt, bù công đã duyệt, "Báo sai lương" theo định dạng C&B đang dùng (cần mẫu file thật từ C&B).
+3. **Đo hiệu quả khi chạy thử thật:** thời gian SM xếp lịch, tỷ lệ "Đã hiểu" của trợ lý, điểm góp ý app, số lần nhập date bằng quét vs gõ tay.
+4. **Đọc hạn sử dụng bằng camera (OCR)** trên nhãn, tiếp nối quét mã vạch.
+5. Chu kỳ công cho Admin cài (hiện cố định 26→25), nếu muốn dùng cho đơn vị khác.
+6. Kết nối POS để dự báo nhu cầu — chỉ khi có nhu cầu thật.
+7. **Đóng gói thành app gốc (CH Play / App Store) — QUYẾT ĐỊNH người dùng 03/12/2026: làm CUỐI CÙNG, khi web app đã hoàn thiện 100%.** Trước đó giữ web/PWA. Đề xuất lúc làm (chưa chốt): Capacitor bọc app hiện có, Android trước (làm được trên Windows), iPhone cần Mac + Apple Developer 99 USD/năm. Lợi ích: camera quét gốc nhạy hơn, iPhone rung được (Safari không cho web rung), thông báo đẩy ổn định.
+
+Điểm yếu đã nhận so với thị trường (nêu ở phần "Hạn chế" của đồ án): không tự chấm công/tính lương (dựa ezHR + C&B), chưa chạy thật ở quy mô lớn, chưa có kiểm tra bảo mật độc lập, phụ thuộc 1 người phát triển và Gemini cho câu hỏi tự do.

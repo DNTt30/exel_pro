@@ -5,7 +5,9 @@ import { Send, Image as ImageIcon, Clock, XCircle, AlertTriangle, FileText, Hist
 import StatusBadge from '../../components/ui/StatusBadge';
 import { formatISODate } from '../../data/constants';
 import { calculateCycleConfirmedHours } from '../../utils/timesheetValues';
-import { getPayrollCycleDates, getPayrollCycleFromWeek, getFeedbackMinDate, isFeedbackDateExpired, parseDateDetails } from '../../utils/dateHelper';
+import { getPayrollCycleDates, getPayrollCycleFromWeek, parseDateDetails } from '../../utils/dateHelper';
+import { usePayrollRules } from '../../hooks/usePayrollRules';
+import { compensationMinDate, formatCloseAt, isCycleClosed, salaryReportCycles } from '../../utils/payrollRules';
 import ActualShiftField, { isValidActualShift, shiftHours } from '../../components/employee/ActualShiftField';
 import { normalizeShift } from '../../utils/shiftHelper';
 import { compressImage } from '../../utils/compressImage';
@@ -39,7 +41,15 @@ export default function EmployeeFeedback() {
 
   // Form State
   const [sending, setSending] = useState(false);
-  const [reportType, setReportType] = useState('STANDARD'); // 'STANDARD' hoặc 'PT_OVERTIME'
+  const [reportType, setReportType] = useState('STANDARD'); // 'STANDARD' | 'PT_OVERTIME' | 'SALARY' (báo sai lương sau chốt công)
+  // Quy định chốt công do Admin cài (03/12/2026); chưa tải được thì dùng mặc định 17:30 ngày 10.
+  const payrollRules = usePayrollRules();
+  const salaryCycles = useMemo(() => salaryReportCycles(payrollRules, new Date()), [payrollRules]);
+  const [salaryCycleKey, setSalaryCycleKey] = useState('');
+  const [salaryKind, setSalaryKind] = useState('Thiếu công / thiếu giờ');
+  const [salaryHours, setSalaryHours] = useState('');
+  const [salaryAmount, setSalaryAmount] = useState('');
+  const salaryCycle = salaryCycles.find(c => c.key === salaryCycleKey) || salaryCycles[0] || null;
   const [date, setDate] = useState('');
   const [issue, setIssue] = useState('Quên chấm công (In/Out)');
   const [note, setNote] = useState('');
@@ -117,7 +127,7 @@ export default function EmployeeFeedback() {
     return todayStr; // max luôn = hôm nay
   }, []);
 
-  const dateInputMin = useMemo(() => getFeedbackMinDate(new Date()), []);
+  const dateInputMin = useMemo(() => compensationMinDate(payrollRules, new Date()), [payrollRules]);
   const filteredFeedbacks = useMemo(() => {
     if (!historySearch) return myFeedbacks;
     const s = historySearch.toLowerCase();
@@ -150,10 +160,14 @@ export default function EmployeeFeedback() {
     e.preventDefault();
     if (sending) return;
     if (!date && reportType === 'STANDARD') return toast.error('Vui lòng chọn ngày phát sinh lỗi');
-    
-    // Kiểm tra Deadline chốt công mùng 10 hàng tháng
-    if (date && isFeedbackDateExpired(date, new Date())) {
-      return toast.error('Đã quá hạn chốt dữ liệu chu kỳ (17h30 ngày 10 tháng kế tiếp). Bạn không thể gửi báo cáo cho chu kỳ đã khóa.');
+    if (reportType === 'SALARY') {
+      if (!salaryCycle) return toast.error('Không còn kỳ lương nào trong thời gian được báo sai lương.');
+      if (!note.trim()) return toast.error('Vui lòng ghi rõ sai chỗ nào (ngày nào, thiếu bao nhiêu)');
+    }
+
+    // Kiểm tra hạn chốt công (Admin cài trong Cài đặt đơn vị)
+    if (reportType === 'STANDARD' && date && isCycleClosed(date, payrollRules, new Date())) {
+      return toast.error(`Kỳ công này đã chốt (${payrollRules.closeTime} ngày ${payrollRules.closeDay} tháng sau). ${payrollRules.salaryReportEnabled ? 'Nếu lương bị sai, chọn "Báo sai lương".' : 'Vui lòng liên hệ SM.'}`);
     }
 
     if (needsShift && !isValidActualShift(actualShift)) {
@@ -163,6 +177,16 @@ export default function EmployeeFeedback() {
     let finalIssue = issue;
     let finalNote = note;
 
+    let reportDate = date || formatISODate(new Date());
+    let extra = needsShift ? { shift: actualShift, hours: shiftHours(actualShift) } : {};
+    if (reportType === 'SALARY') {
+      // Kỳ đã khóa: ghi ngày cuối kỳ để SM/C&B biết kỳ nào; shift 'SAI_LUONG' → duyệt không sửa lịch.
+      finalIssue = `Báo sai lương kỳ ${salaryCycle.label}: ${salaryKind}`;
+      const diff = [salaryHours && `${salaryHours} giờ`, salaryAmount && `${Number(salaryAmount).toLocaleString('vi-VN')} đ`].filter(Boolean).join(', ');
+      finalNote = `[SAI LƯƠNG kỳ ${salaryCycle.label}] ${salaryKind}${diff ? `. Chênh: ${diff}` : ''}. ${note.trim()}`;
+      reportDate = salaryCycle.end;
+      extra = { shift: 'SAI_LUONG', ...(Number(salaryHours) > 0 ? { hours: Number(salaryHours) } : {}) };
+    }
     if (reportType === 'PT_OVERTIME') {
       finalIssue = 'Giải trình / Báo bù vượt hạn mức 91h (Part-Time)';
       finalNote = `[VƯỢT 91H PT] Tổng giờ: ${overtimeHours}h | Lý do: ${overtimeReason} | Cửa hàng: ${overtimeStore}. ${note ? `Ghi chú thêm: ${note}` : ''}`;
@@ -179,11 +203,11 @@ export default function EmployeeFeedback() {
       empRole: user.role,
       empType: user.type,
       week: currentWeek,
-      date: date || formatISODate(new Date()),
+      date: reportDate,
       issue: finalIssue,
       note: finalNote,
       imageUrl,
-      ...(needsShift ? { shift: actualShift, hours: shiftHours(actualShift) } : {}),
+      ...extra,
       isPTOvertime: reportType === 'PT_OVERTIME',
       overtimeHours: reportType === 'PT_OVERTIME' ? parseFloat(overtimeHours) || 0 : undefined
     });
@@ -196,6 +220,8 @@ export default function EmployeeFeedback() {
     setDate('');
     setNote('');
     setActualShift('');
+    setSalaryHours('');
+    setSalaryAmount('');
     setImageUrl('');
     toast.success('Đã gửi báo cáo thành công! Vui lòng chờ Quản lý và phòng C&B duyệt.');
   };
@@ -225,7 +251,8 @@ export default function EmployeeFeedback() {
         <div className="flex items-center gap-2 px-3.5 py-2 bg-red-50 text-red-800 border border-red-200 rounded-xl text-xs">
           <XCircle size={16} className="text-red-600 flex-shrink-0" />
           <span>
-            Hạn chót chốt công: <strong>17h30 Ngày 10 hàng tháng</strong>
+            Hạn chót chốt công: <strong>{payrollRules.closeTime} ngày {payrollRules.closeDay} tháng sau</strong>
+            {payrollRules.salaryReportEnabled && <> · Đã chốt mà lương sai: chọn <strong>Báo sai lương</strong> (trong {payrollRules.salaryReportDays} ngày)</>}
           </span>
         </div>
       </div>
@@ -284,8 +311,8 @@ export default function EmployeeFeedback() {
             </h3>
             
             {/* Switch Category */}
-            {isPT && (
-              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
+            {(isPT || salaryCycles.length > 0) && (
+              <div className="flex flex-wrap items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-[11px]">
                 <button
                   type="button"
                   onClick={() => setReportType('STANDARD')}
@@ -295,7 +322,7 @@ export default function EmployeeFeedback() {
                 >
                   Bù công ca
                 </button>
-                <button
+                {isPT && <button
                   type="button"
                   onClick={() => {
                     setReportType('PT_OVERTIME');
@@ -306,15 +333,50 @@ export default function EmployeeFeedback() {
                   }`}
                 >
                   Vượt 91h PT
-                </button>
+                </button>}
+                {salaryCycles.length > 0 && <button type="button" data-testid="report-type-salary" onClick={() => setReportType('SALARY')}
+                  className={`min-h-9 px-2.5 py-1 rounded font-bold transition-all ${reportType === 'SALARY' ? 'bg-purple-600 shadow-2xs text-white' : 'text-slate-600'}`}>
+                  💰 Báo sai lương
+                </button>}
               </div>
             )}
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             
-            {/* Trường hợp 1: Part-Time Vượt 91h */}
-            {reportType === 'PT_OVERTIME' ? (
+            {/* Trường hợp 0: Báo sai lương sau khi đã chốt công */}
+            {reportType === 'SALARY' && salaryCycle ? (
+              <div className="space-y-3 bg-purple-50/60 p-3.5 rounded-xl border border-purple-200" data-testid="salary-report-form">
+                <p className="text-xs font-bold text-purple-900">💰 Báo sai lương (kỳ công đã chốt). {payrollRules.salaryReportNote}</p>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <label className="block font-bold text-slate-700">Kỳ lương bị sai *
+                    <select aria-label="Kỳ lương bị sai" value={salaryCycle.key} onChange={e => setSalaryCycleKey(e.target.value)}
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-white">
+                      {salaryCycles.map(c => <option key={c.key} value={c.key}>Kỳ {c.label} ({c.start.slice(8)}/{c.start.slice(5, 7)} – {c.end.slice(8)}/{c.end.slice(5, 7)})</option>)}
+                    </select>
+                  </label>
+                  <label className="block font-bold text-slate-700">Sai chỗ nào *
+                    <select aria-label="Kiểu sai lương" value={salaryKind} onChange={e => setSalaryKind(e.target.value)}
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-semibold bg-white">
+                      <option>Thiếu công / thiếu giờ</option>
+                      <option>Sai giờ đêm / tăng ca</option>
+                      <option>Thiếu phụ cấp / thưởng</option>
+                      <option>Trừ sai</option>
+                      <option>Khác</option>
+                    </select>
+                  </label>
+                  <label className="block font-bold text-slate-700">Số giờ chênh (nếu có)
+                    <input aria-label="Số giờ chênh" type="number" min="0" step="0.5" value={salaryHours} onChange={e => setSalaryHours(e.target.value)} placeholder="VD: 8"
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white" />
+                  </label>
+                  <label className="block font-bold text-slate-700">Số tiền chênh (nếu biết)
+                    <input aria-label="Số tiền chênh" type="number" min="0" step="1000" value={salaryAmount} onChange={e => setSalaryAmount(e.target.value)} placeholder="VD: 200000"
+                      className="mt-1 w-full border border-slate-300 rounded-lg px-3 py-1.5 text-xs bg-white" />
+                  </label>
+                </div>
+                <p className="text-[11px] text-purple-800">Hạn báo kỳ {salaryCycle.label}: đến {formatCloseAt(salaryCycle.reportUntil)}. Nên đính kèm ảnh phiếu lương bên dưới.</p>
+              </div>
+            ) : reportType === 'PT_OVERTIME' ? (
               <div className="space-y-3 bg-red-50/50 p-3.5 rounded-xl border border-red-200">
                 <div className="flex items-center gap-1.5 text-red-800 font-bold text-xs">
                   <AlertTriangle size={15} />
@@ -407,7 +469,7 @@ export default function EmployeeFeedback() {
               <textarea aria-label="Ghi chú chi tiết" 
                 rows="3"
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white"
-                placeholder="Ví dụ: Em có làm ca 6-14 ngày 12/8 nhưng máy chấm công lỗi, SM có xác nhận..."
+                placeholder={reportType === 'SALARY' ? 'Ví dụ: Ngày 14/10 em làm ca 6-14 nhưng phiếu lương không tính, thiếu 8 giờ...' : 'Ví dụ: Em có làm ca 6-14 ngày 12/8 nhưng máy chấm công lỗi, SM có xác nhận...'}
                 value={note}
                 onChange={e => setNote(e.target.value)}
               ></textarea>

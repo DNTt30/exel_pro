@@ -3,12 +3,16 @@ import { Trash2, Search, CalendarClock, Save, Eye, X, Pencil } from 'lucide-reac
 import ShelfTriagePanel from '../../components/shelves/ShelfTriagePanel';
 import ShelfBulkAssign from '../../components/shelves/ShelfBulkAssign';
 import ShelfQuickAdd from '../../components/shelves/ShelfQuickAdd';
+import SelfShelfCreate from '../../components/shelves/SelfShelfCreate';
+import CheckListField from '../../components/shelves/CheckListField';
+import { addListToRows, missingExpiryCount, parseCheckList } from '../../utils/checkList';
 import { productCatalog } from '../../utils/quickShelfEntry';
+import { addCodesToRows, clearPendingShelfCodes, getPendingShelfCodes } from '../../utils/scanToShelf';
 import { deptIncludes } from '../../utils/shiftHelper';
 import { staffKind } from '../../utils/dashboardOverview';
 import ConfirmModal from '../../components/modals/ConfirmModal';
 import { useStore } from '../../store/useStore';
-import { isOpsManager, canPickStore as canPickAnyStore } from '../../lib/authSession';
+import { isOpsManager, canPickStore as canPickAnyStore, getUserDepts } from '../../lib/authSession';
 import { getStoreLabel } from '../../utils/scheduleAnnotations';
 import { useShallow } from 'zustand/react/shallow';
 import { toast } from '../../components/ui/toastStore';
@@ -94,7 +98,7 @@ function ShelfDetailModal({ shelf, items, empName, onClose }) {
 }
 
 export default function ShelfDateBoard() {
-  const { user, employees, stores, shelves, shelfItems, saveShelf, deleteShelf, saveShelfItems } = useStore(useShallow((s) => ({ user: s.user, employees: s.employees, stores: s.stores, shelves: s.shelves, shelfItems: s.shelfItems, saveShelf: s.saveShelf, deleteShelf: s.deleteShelf, saveShelfItems: s.saveShelfItems })));
+  const { user, employees, stores, shelves, shelfItems, saveShelf, deleteShelf, saveShelfItems, createSelfShelf } = useStore(useShallow((s) => ({ user: s.user, employees: s.employees, stores: s.stores, shelves: s.shelves, shelfItems: s.shelfItems, saveShelf: s.saveShelf, deleteShelf: s.deleteShelf, saveShelfItems: s.saveShelfItems, createSelfShelf: s.createSelfShelf })));
   const isManager = isOpsManager(user);
   const canPickStore = canPickAnyStore(user);
 
@@ -114,6 +118,12 @@ export default function ShelfDateBoard() {
     dueDate: '',
     notifyDays: DEFAULT_NOTIFY_DAYS
   });
+
+  // Mã chuyển từ trang "Quét mã vạch" (chờ người dùng mở bảng kệ cần nhập rồi bấm Thêm).
+  const [pendingCodes, setPendingCodes] = useState(() => getPendingShelfCodes());
+  const dropPending = () => { clearPendingShelfCodes(); setPendingCodes([]); };
+  const [selfOpen, setSelfOpen] = useState(false);
+  const [checkText, setCheckText] = useState(''); // SM: danh sách SP cần kiểm khi giao việc
 
   // State cho modal xem chi tiết
   const [detailShelf, setDetailShelf] = useState(null);
@@ -185,11 +195,29 @@ export default function ShelfDateBoard() {
 
   const openShelf = (shelf) => {
     setSelectedId(shelf.id);
-    const existing = (shelfItems || []).filter(i => i.shelfId === shelf.id);
+    // Đọc store mới nhất (vừa lưu danh sách SP khi giao việc thì biến shelfItems của lần render này còn cũ).
+    const existing = (useStore.getState().shelfItems || []).filter(i => i.shelfId === shelf.id);
     setRows(existing.length ? existing.map(toShelfItemRow) : [emptyShelfItemRow()]);
     setTimeout(() => {
       document.getElementById('shelf-editor-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 60);
+  };
+
+  // NV tự tạo bảng (SM dặn miệng) → mở luôn; có mã chờ từ trang Quét thì thêm luôn vào bảng mới.
+  const handleCreateSelf = async (args) => {
+    const saved = await createSelfShelf(args);
+    if (!saved) return;
+    setSelectedId(saved.id);
+    if (pendingCodes.length) {
+      const catalog = productCatalog((shelfItems || []).filter(i => (shelves || []).some(sh => sh.id === i.shelfId && sh.storeId === saved.storeId)));
+      setRows(addCodesToRows([], pendingCodes, catalog));
+      toast.success(`Đã tạo "${saved.name}" với ${pendingCodes.length} mã. Nhập hạn dùng rồi bấm Lưu bảng.`);
+      dropPending();
+    } else {
+      setRows([emptyShelfItemRow()]);
+      toast.success(`Đã tạo "${saved.name}". Ghi date rồi bấm Lưu bảng.`);
+    }
+    setTimeout(() => document.getElementById('shelf-editor-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
   };
 
   const openDetail = (shelf) => {
@@ -230,9 +258,17 @@ export default function ShelfDateBoard() {
         dueDate: form.dueDate,
         notifyDays: form.notifyDays === '' || form.notifyDays == null ? DEFAULT_NOTIFY_DAYS : Number(form.notifyDays)
       });
+      // Có danh sách SP cần kiểm → lưu sẵn vào bảng (hạn để trống) để NV mở ra là thấy.
+      const list = parseCheckList(checkText).items;
+      if (list.length) {
+        const existing = (useStore.getState().shelfItems || []).filter(i => i.shelfId === saved.id).map(toShelfItemRow);
+        const catalog = productCatalog((shelfItems || []).filter(i => storeShelves.some(sh => sh.id === i.shelfId)));
+        await saveShelfItems(saved.id, addListToRows(existing, list, catalog));
+        setCheckText('');
+        toast.success(`Đã giao "${saved.name}" kèm ${list.length} sản phẩm cần kiểm.`);
+      } else if (form.id) toast.success('Đã cập nhật kệ!');
       setForm({ id: null, code: '', assigneeId: [], name: '', dueDate: '', notifyDays: DEFAULT_NOTIFY_DAYS });
-      openShelf(saved);
-      if (form.id) toast.success('Đã cập nhật kệ!');
+      openShelf(useStore.getState().shelves.find(sh => sh.id === saved.id) || saved);
     } catch (e) {
       toast.error(e.message || 'Không lưu được. Kiểm tra kết nối.');
     }
@@ -256,6 +292,14 @@ export default function ShelfDateBoard() {
 
   return (
     <div className="w-full min-h-full shrink-0 p-4 sm:p-6 space-y-4">
+      {pendingCodes.length > 0 && !selected && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 p-3 text-sm" data-testid="scan-pending-banner">
+          <p className="mr-auto font-semibold text-blue-900">Có <b>{pendingCodes.length} mã</b> từ trang Quét mã vạch. Bấm <b>Mở bảng</b> ở kệ cần nhập để thêm vào{!isManager ? ', hoặc tạo bảng mới' : ''}.</p>
+          {!isManager && <button type="button" onClick={() => setSelfOpen(true)} data-testid="scan-pending-new" className="min-h-10 rounded-lg bg-blue-600 px-3 font-bold text-white">Tạo bảng mới</button>}
+          <button type="button" onClick={dropPending} className="min-h-10 rounded-lg px-3 font-bold text-slate-600 hover:bg-white">Bỏ</button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-black text-slate-800">{isManager ? 'Kệ & date — giao việc' : 'Kệ được giao'}</h1>
@@ -274,6 +318,17 @@ export default function ShelfDateBoard() {
           <div className="text-sm font-semibold text-slate-600">Cửa hàng: {storeLabel}</div>
         )}
       </div>
+
+      {!isManager && (
+        <SelfShelfCreate
+          storeIds={getUserDepts(user)}
+          storeLabel={id => getStoreLabel(stores, id) || id}
+          onCreate={handleCreateSelf}
+          open={selfOpen}
+          onOpenChange={setSelfOpen}
+          hint={pendingCodes.length ? `${pendingCodes.length} mã vừa quét sẽ được thêm vào bảng mới.` : ''}
+        />
+      )}
 
       {isManager && activeStore && (
         <ShelfBulkAssign storeId={activeStore} storeLabel={storeLabel} employees={storeEmps} existingShelves={storeShelves}
@@ -320,6 +375,7 @@ export default function ShelfDateBoard() {
             <input type="number" min={0} max={14} className="w-14 border rounded-lg px-1.5 py-1 outline-none focus:ring-2 focus:ring-blue-500" value={form.notifyDays} onChange={e => setForm({ ...form, notifyDays: e.target.value })} />
             ngày
           </label>
+          <CheckListField value={checkText} onChange={setCheckText} />
         </div>
       )}
 
@@ -377,7 +433,7 @@ export default function ShelfDateBoard() {
               const isOwner = shelf.assigneeId && shelf.assigneeId.split(',').includes(user?.id);
               return (
                 <tr key={shelf.id} className={`border-t border-slate-100 ${selectedId === shelf.id || form.id === shelf.id ? 'bg-blue-50/50' : 'hover:bg-slate-50'}`}>
-                  <td className="px-3 py-2 font-bold text-slate-800">{shelf.name || shelf.code}</td>
+                  <td className="px-3 py-2 font-bold text-slate-800">{shelf.name || shelf.code}{shelf.createdBy && <span className="ml-1.5 whitespace-nowrap rounded-full bg-violet-100 px-2 py-0.5 text-[11px] font-bold text-violet-700" title="Nhân viên tự tạo khi SM dặn miệng">NV tự tạo</span>}</td>
                   <td className="px-3 py-2 text-slate-600">{empName(shelf.assigneeId)}</td>
                   <td className={`px-3 py-2 font-semibold ${dueToneClass(m.due.key)}`}>{shelf.dueDate || '—'}<div className="text-[11px] font-normal">{m.due.label}</div></td>
                   <td className="px-3 py-2 text-slate-600">{m.items.length} món{m.lastSaved ? ` · ${String(m.lastSaved).slice(0, 10)}` : ''}</td>
@@ -429,6 +485,11 @@ export default function ShelfDateBoard() {
               <div>
                 <div className="font-black text-slate-800">Bảng date · {selected.name || selected.code}</div>
                 <div className="text-xs text-slate-500">NV {empName(selected.assigneeId)} · hạn nộp {selected.dueDate || '—'}</div>
+                {missingExpiryCount(rows) > 0 && (
+                  <div className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800" data-testid="missing-expiry">
+                    Còn {missingExpiryCount(rows)} sản phẩm chưa nhập hạn
+                  </div>
+                )}
               </div>
               {filteredShelves.length > 1 && (
                 <select
@@ -453,6 +514,17 @@ export default function ShelfDateBoard() {
               </button>
             </div>
           </div>
+          {pendingCodes.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-blue-300 bg-blue-50 p-3" data-testid="scan-pending-add">
+              <p className="mr-auto text-sm font-semibold text-blue-900">Thêm <b>{pendingCodes.length} mã</b> vừa quét vào bảng này? (số lần quét = số lượng, hạn dùng bạn nhập sau)</p>
+              <button type="button" onClick={dropPending} className="min-h-11 rounded-xl px-3 text-sm font-bold text-slate-600 hover:bg-white">Bỏ</button>
+              <button type="button" data-testid="scan-pending-confirm" onClick={() => {
+                setRows(addCodesToRows(rows, pendingCodes, productCatalog((shelfItems || []).filter(i => storeShelves.some(sh => sh.id === i.shelfId)))));
+                toast.success(`Đã thêm ${pendingCodes.length} mã. Nhập hạn dùng rồi bấm Lưu bảng.`);
+                dropPending();
+              }} className="min-h-11 rounded-xl bg-blue-600 px-4 text-sm font-black text-white">Thêm vào bảng này</button>
+            </div>
+          )}
           <ShelfQuickAdd rows={rows} onChange={setRows} catalog={productCatalog((shelfItems || []).filter(i => storeShelves.some(sh => sh.id === i.shelfId)))} />
           <ShelfItemTable rows={rows} onChange={setRows} notifyDays={selected.notifyDays} />
         </div>

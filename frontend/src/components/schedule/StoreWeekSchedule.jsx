@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { WEEK_DAYS, DAY_FULL_NAMES } from '../../data/constants';
 import AvailabilityPicker from '../employee/AvailabilityPicker';
-import { SHIFTS } from '../../data/initialData';
+import { shiftColors } from '../../utils/shiftColors';
 import { normalizeShift } from '../../utils/shiftHelper';
 
 // Bảng lịch CẢ TUẦN của cửa hàng cho nhân viên (điện thoại): tên + 7 ngày, tối giản, chỉ xem.
@@ -15,21 +15,17 @@ const isoDay = (week, idx) => {
   return d;
 };
 
-/** Màu chữ theo ca: dùng màu nền của ca nếu đủ đậm (ca chữ trắng), ngược lại dùng màu chữ tối của ca. */
-function shiftTextColor(code) {
-  const meta = SHIFTS[code];
-  if (!meta) return undefined;
-  return meta.text === '#ffffff' ? meta.bg : meta.text;
-}
-
 function Cell({ cell, store }) {
   if (!cell.shift) return <span className="text-slate-400">–</span>;
-  if (cell.shift === 'off') return <span className="text-slate-500">OFF</span>;
+  if (cell.shift === 'off') return <span className="inline-block min-w-[2.1rem] rounded-md bg-slate-100 px-0.5 py-1 text-slate-500">OFF</span>;
   const elsewhere = cell.covering_store && cell.covering_store !== store;
+  // Ca đã chốt: nền màu ca giống bảng của SM; đăng ký chưa chốt: nền trắng viền nét đứt (như SM).
+  const colors = shiftColors(cell.shift);
   return (
     <span
-      className={`inline-block font-semibold tabular-nums leading-tight ${cell.confirmed ? '' : 'rounded border border-dashed border-slate-400 px-0.5 opacity-80'}`}
-      style={{ color: shiftTextColor(cell.shift) }}
+      data-testid="store-shift-cell"
+      className={`inline-block min-w-[2.1rem] rounded-md px-0.5 py-1 font-bold tabular-nums leading-tight ${cell.confirmed ? '' : 'border border-dashed border-slate-400 bg-white text-slate-700'}`}
+      style={cell.confirmed && colors ? { backgroundColor: colors.bg, color: colors.text } : undefined}
       title={`${cell.options.length > 1 ? cell.options.join(', ') : cell.shift}${cell.confirmed ? '' : ' · đăng ký, chưa chốt'}${elsewhere ? ` · hỗ trợ ${cell.covering_store}` : ''}`}
     >
       {cell.options.length > 1 ? `${cell.shift}+${cell.options.length - 1}` : cell.shift}{elsewhere ? '*' : ''}

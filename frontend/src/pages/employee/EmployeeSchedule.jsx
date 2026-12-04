@@ -11,6 +11,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useGroupedEmployees } from '../../hooks/useGroupedEmployees';
 import { exportScheduleToExcel } from '../../utils/excelExport';
 import { WEEK_DAYS, DAY_FULL_NAMES, getCurrentMondayWeek } from '../../data/constants';
+import { shiftColors } from '../../utils/shiftColors';
 import { normalizeShift, getShiftHours, checkEmployeeShiftRestGap, calculateEmployeeWeeklyHours, parseShiftForCell, registrationCell } from '../../utils/shiftHelper';
 import AvailabilityPicker from '../../components/employee/AvailabilityPicker';
 import { getStoreLabel, isSupportAssignment, getSwapsForWeek, getSwapBadgeForDay } from '../../utils/scheduleAnnotations';
@@ -752,9 +753,15 @@ export default function EmployeeSchedule() {
                 >
                   <div className="text-[10px] font-black text-slate-700">{card.dayKey}</div>
                   <div className="text-[8.5px] font-mono text-slate-400 font-semibold">{card.dateFormatted.slice(0, 5)}</div>
-                  <div className="text-[10px] font-bold text-slate-800 truncate mt-0.5">
-                    {card.isEmpty ? '—' : card.isOff ? 'OFF' : card.options?.length > 1 ? `${card.options.length} ca` : card.shift}
-                  </div>
+                  {(() => {
+                    // Ca đã chốt có nền màu ca (giống bảng SM); chưa chốt/OFF/trống giữ chữ thường.
+                    const c = !card.isEmpty && !card.isOff && card.isConfirmed !== false && !(card.options?.length > 1) ? shiftColors(card.shift) : null;
+                    return (
+                      <div className={`text-[10px] font-bold truncate mt-0.5 rounded ${c ? 'py-0.5' : 'text-slate-800'}`} style={c ? { backgroundColor: c.bg, color: c.text } : undefined} data-testid={c ? 'week-strip-shift' : undefined}>
+                        {card.isEmpty ? '—' : card.isOff ? 'OFF' : card.options?.length > 1 ? `${card.options.length} ca` : card.shift}
+                      </div>
+                    );
+                  })()}
                   {card.isSupport && (
                     <div className="text-[10px] font-black text-amber-700 truncate">→ {card.covering_store}</div>
                   )}

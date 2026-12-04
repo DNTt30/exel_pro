@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { SHIFTS } from '../data/initialData';
 import { normalizeShift } from '../utils/shiftHelper';
+import { shiftColors } from '../utils/shiftColors';
 
 export default function ShiftInput({ 
   value, 
@@ -50,26 +51,12 @@ export default function ShiftInput({
     // NV rảnh nhiều ca: hiện tất cả ca rảnh, SM chạm để chốt 1 ca.
     displayLabel = normalized.options.length > 1 ? normalized.options.join(' · ') : (shiftInfo?.label || shiftCode);
     isUnconfirmedReg = true;
-  } else if (shiftInfo) {
-    // CA ĐÃ CHỐT: Luôn hiển thị màu sắc ca trực trực quan chuẩn nhận diện GS25
-    cellBg = shiftInfo.bg;
-    cellText = shiftInfo.text;
-    displayLabel = shiftInfo.label || shiftCode;
   } else if (!isUnset) {
-    // Ca tùy chỉnh / ngoài danh mục chuẩn: tự động nhận diện màu theo giờ bắt đầu
-    const match = shiftCode.match(/^(\d+)/);
-    const startH = match ? parseInt(match[1], 10) : 12;
-    if (startH >= 5 && startH < 12) {
-      cellBg = '#047857'; // Xanh ngọc ca sáng (đủ tương phản với chữ trắng)
-      cellText = '#ffffff';
-    } else if (startH >= 12 && startH < 18) {
-      cellBg = '#2563eb'; // Xanh biển ca chiều
-      cellText = '#ffffff';
-    } else {
-      cellBg = '#be123c'; // Đỏ trầm ca đêm
-      cellText = '#ffffff';
-    }
-    displayLabel = shiftCode;
+    // CA ĐÃ CHỐT: màu ca chuẩn GS25 (ca tự nhập đoán theo giờ bắt đầu) — dùng chung với màn NV.
+    const c = shiftColors(shiftCode);
+    cellBg = c.bg;
+    cellText = c.text;
+    displayLabel = shiftInfo?.label || shiftCode;
   }
 
   // --- Tích hợp Input text giống Excel & Popover chọn ca ---

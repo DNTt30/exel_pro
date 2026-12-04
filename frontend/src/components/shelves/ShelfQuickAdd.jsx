@@ -1,10 +1,15 @@
-import { useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { primeScanSound } from '../../utils/barcodeScan';
 import { emptyShelfItemRow } from '../../utils/shelfExpiry';
-import { addDaysIso, addOrMerge, codeKey, findByCode, parsePastedItems, parseQuickDate } from '../../utils/quickShelfEntry';
+import { addOrMerge, codeKey, findByCode, parsePastedItems, parseQuickDate } from '../../utils/quickShelfEntry';
 
 // Thanh nhập nhanh bảng date (03/12/2026). Quyết định người dùng: MÃ SP là chính, phân biệt bằng 6 SỐ CUỐI.
 // Mỗi SP: gõ 6 số cuối → (tự hiện tên nếu đã từng nhập) → SL → Enter. HSD giữ lại cho SP sau.
 // 1 mã nhiều date: mỗi hạn 1 dòng riêng (đặt cạnh nhau). Trùng cả mã lẫn HSD → cộng SL.
+
+// Màn quét camera tải riêng khi bấm nút (không làm nặng trang bảng date).
+const BarcodeScanner = lazy(() => import('./BarcodeScanner'));
 
 const ddmmyyyy = isoDate => (isoDate ? `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}/${isoDate.slice(0, 4)}` : '');
 
@@ -18,6 +23,7 @@ export default function ShelfQuickAdd({ rows, onChange, catalog = [] }) {
   const [last, setLast] = useState('');
   const [error, setError] = useState('');
   const [paste, setPaste] = useState('');
+  const [scanning, setScanning] = useState(false);
   const expiry = parseQuickDate(dateText);
   const pasted = useMemo(() => parsePastedItems(paste), [paste]);
   const key = codeKey(code);
@@ -43,6 +49,12 @@ export default function ShelfQuickAdd({ rows, onChange, catalog = [] }) {
     setCode(''); setName(''); setQty('1'); setError('');
     codeRef.current?.focus(); // HSD giữ nguyên cho SP tiếp theo
   };
+  // Quét camera: quét được là điền mã → nhảy sang Số lượng (tên tự hiện nếu mã đã có).
+  const onScanned = scanned => {
+    setCode(scanned.slice(0, 14)); setError('');
+    setTimeout(() => qtyRef.current?.focus(), 50);
+    return '';
+  };
   const addPasted = () => {
     if (!pasted.items.length) return;
     let next = rows;
@@ -56,16 +68,19 @@ export default function ShelfQuickAdd({ rows, onChange, catalog = [] }) {
     setLast(`${pasted.items.length} sản phẩm từ danh sách dán`);
     setPaste('');
   };
-  const quick = [['Hôm nay', 0], ['Mai', 1], ['+3 ngày', 3], ['+7 ngày', 7]];
   const input = 'mt-1 min-h-11 w-full rounded-xl border bg-white px-2 text-base font-bold';
 
   return (
     <div className="mb-3 space-y-2 rounded-2xl border border-blue-200 bg-blue-50/60 p-3" data-testid="shelf-quick-add">
-      <p className="text-sm font-black text-slate-800">⚡ Nhập nhanh: gõ <u>6 số cuối mã</u> → số lượng → <kbd className="rounded border bg-white px-1">Enter</kbd> <span className="font-normal text-slate-600">(hạn dùng giữ lại cho sản phẩm sau)</span></p>
+      <p className="text-sm font-black text-slate-800">⚡ Nhập nhanh: gõ <u>6 số cuối mã</u> hoặc bấm 📷 quét → số lượng → <kbd className="rounded border bg-white px-1">Enter</kbd> <span className="font-normal text-slate-600">(hạn dùng giữ lại cho sản phẩm sau)</span></p>
       <form onSubmit={add} className="grid grid-cols-2 gap-2 sm:grid-cols-[9rem_minmax(0,1fr)_6rem_8rem_auto] sm:items-end">
         <label className="text-xs font-bold text-slate-700">Mã SP (6 số cuối)
-          <input ref={codeRef} value={code} onChange={e => onCode(e.target.value)} inputMode="numeric" autoComplete="off" enterKeyHint="next" placeholder="vd 123456"
-            aria-label="Mã sản phẩm nhập nhanh" className={`${input} text-center tracking-widest ${code && key.length < 6 ? 'border-amber-400' : 'border-slate-300'}`} />
+          <span className="mt-1 flex gap-1">
+            <input ref={codeRef} value={code} onChange={e => onCode(e.target.value)} inputMode="numeric" autoComplete="off" enterKeyHint="next" placeholder="vd 123456"
+              aria-label="Mã sản phẩm nhập nhanh" className={`${input.replace('mt-1 ', '')} min-w-0 text-center tracking-widest ${code && key.length < 6 ? 'border-amber-400' : 'border-slate-300'}`} />
+            <button type="button" onClick={() => { primeScanSound(); setScanning(true); }} data-testid="scan-open" aria-label="Quét mã vạch bằng camera" title="Quét mã vạch"
+              className="min-h-11 shrink-0 rounded-xl bg-slate-900 px-2.5 text-lg text-white">📷</button>
+          </span>
         </label>
         <label className="text-xs font-bold text-slate-700">Tên sản phẩm
           <input value={name} onChange={e => setName(e.target.value)} autoComplete="off" placeholder={known ? known.name : key.length === 6 ? 'Mã mới: gõ tên (không bắt buộc)' : 'Tự hiện khi mã đã có'}
@@ -92,14 +107,11 @@ export default function ShelfQuickAdd({ rows, onChange, catalog = [] }) {
           })()}</span> : <span className="text-slate-600">Mã …{key} chưa có trong danh sách: gõ tên nếu muốn, để trống sẽ ghi "SP {key}".</span>}
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-1.5 text-xs">
-        <span className="font-semibold text-slate-600">HSD nhanh:</span>
-        {quick.map(([label, n]) => {
-          const value = addDaysIso(n);
-          return <button key={label} type="button" onClick={() => setDateText(ddmmyyyy(value))} className={`min-h-9 rounded-lg border px-2.5 font-bold ${expiry === value ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{label}</button>;
-        })}
-        {expiry && <span className="font-semibold text-emerald-700">→ {ddmmyyyy(expiry)}</span>}
-      </div>
+      {scanning && (
+        <Suspense fallback={<div className="fixed inset-0 z-[80] flex items-center justify-center bg-black font-bold text-white">Đang mở camera…</div>}>
+          <BarcodeScanner onDetected={onScanned} onClose={() => setScanning(false)} hint="Quét xong tự điền mã, bạn chỉ cần nhập số lượng." />
+        </Suspense>
+      )}
       {error && <p role="alert" className="text-xs font-semibold text-rose-700">{error}</p>}
       {last && <p aria-live="polite" className="text-xs text-slate-700" data-testid="quick-add-last">✓ {last} · bảng có {added} sản phẩm, nhớ bấm <b>Lưu bảng</b>.</p>}
 
@@ -113,6 +125,7 @@ export default function ShelfQuickAdd({ rows, onChange, catalog = [] }) {
           {pasted.items.length ? `Thêm ${pasted.items.length} sản phẩm` : 'Dán danh sách vào ô trên'}
         </button>
       </details>
+      <p className="text-xs text-slate-600">Quét hàng loạt (hàng mới, thay tem giá, kiểm kho)? <Link to="/scan" className="font-bold text-blue-700 underline">Mở trang Quét mã vạch</Link></p>
     </div>
   );
 }

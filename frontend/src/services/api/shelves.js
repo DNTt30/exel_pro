@@ -10,6 +10,7 @@ function mapShelf(row) {
     assigneeId: row.assignee_id || '',
     notifyDays: row.notify_days == null ? 3 : Number(row.notify_days),
     dueDate: row.due_date || '',
+    createdBy: row.created_by || '',
     createdAt: row.created_at
   };
 }
@@ -140,4 +141,17 @@ export async function replaceShelfItems(shelfId, storeId, rows, empId) {
 
   // Never delete data as a fallback for a missing/misconfigured RPC.
   throw rpcErr;
+}
+
+/** NV tự tạo bảng kiểm date cho chính mình (RPC create_self_shelf, migration 20261203000002). */
+export async function createSelfShelf({ storeId, name, dueDate }) {
+  const { data, error } = await db().rpc('create_self_shelf', { p_store_id: storeId, p_name: name || '', p_due_date: dueDate || null });
+  if (error) {
+    const msg = error.message || '';
+    if (/SELF_SHELF_LIMIT/.test(msg)) throw new Error('Hôm nay bạn đã tự tạo 20 bảng, nhờ SM tạo thêm.');
+    if (/SELF_SHELF_WRONG_STORE/.test(msg)) throw new Error('Chỉ tạo được bảng ở cửa hàng bạn đang làm.');
+    if (/create_self_shelf|function|schema cache|PGRST202/i.test(msg)) throw new Error('Máy chủ chưa bật chức năng NV tự tạo bảng. Báo Admin chạy SQL 20261203000002.');
+    throw error;
+  }
+  return mapShelf(Array.isArray(data) ? data[0] : data);
 }

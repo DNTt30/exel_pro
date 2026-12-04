@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useStore } from '../../store/useStore';
 import { appRoleLabel, appRoleOf, isOpsManager, isBuiltinStoreManager, canManageStoreList } from '../../lib/authSession';
-import { CalendarDays, Clock, FileText, LogOut, KeyRound, LayoutDashboard, User, Users, Store, Menu, X, Sparkles, ScrollText, HelpCircle, Home, Rows3, ChevronRight, BookOpen, Smartphone } from 'lucide-react';
+import { CalendarDays, Clock, FileText, LogOut, KeyRound, LayoutDashboard, User, Users, Store, Menu, X, Sparkles, ScrollText, HelpCircle, Home, Rows3, ChevronRight, BookOpen, Smartphone, ScanBarcode } from 'lucide-react';
 import NotificationBell from './NotificationBell';
 import ChangePasswordModal from '../modals/ChangePasswordModal';
 import PWAInstallModal from '../modals/PWAInstallModal';
@@ -13,6 +13,7 @@ import CloudSyncBadge from './CloudSyncBadge';
 import AICopilotDrawer from '../ai/AICopilotDrawer';
 import HelpDrawer from '../HelpDrawer';
 import AppFeedbackButton from '../feedback/AppFeedbackButton';
+import UserQuickMenu from './UserQuickMenu';
 import { usePWAInstall } from '../../utils/pwaHelper';
 import { usePushNotification } from '../../hooks/usePushNotification';
 import { requiredPasswordPath } from '../../utils/authNavigation';
@@ -116,6 +117,7 @@ export default function AppLayout() {
         { to: '/admin/timesheet',  icon: <Clock size={17} />,           label: 'Chấm công' },
         { to: '/admin/feedback',   icon: <FileText size={17} />,        label: 'Bù công C&B', badge: pendingFeedbacksCount, badgeColor: 'bg-rose-400 text-white font-bold' },
         { to: '/admin/shelves',    icon: <Rows3 size={17} />,           label: 'Kệ & date' },
+        { to: '/scan',             icon: <ScanBarcode size={17} />,     label: 'Quét mã vạch' },
         { to: '/admin/handbook',   icon: <BookOpen size={17} />,        label: 'Sổ tay AI' },
       ]
     },
@@ -141,6 +143,7 @@ export default function AppLayout() {
         { to: '/employee/timesheet', icon: <Clock size={17} />,        label: 'Chấm công' },
         { to: '/employee/feedback',  icon: <FileText size={17} />,     label: 'Bù công C&B' },
         { to: '/employee/shelves',   icon: <Rows3 size={17} />,        label: 'Kệ của tôi' },
+        { to: '/scan',               icon: <ScanBarcode size={17} />,  label: 'Quét mã vạch' },
         { to: '/employee/handbook',  icon: <BookOpen size={17} />,     label: 'Sổ tay nội bộ' },
       ]
     }
@@ -245,15 +248,7 @@ export default function AppLayout() {
           <button type="button" aria-label="Hướng dẫn sử dụng" onClick={openHelp} className="hidden sm:flex p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors" title="Hướng dẫn"><HelpCircle size={18} /></button>
           <AppFeedbackButton />
           <NotificationBell pushStatus={pushStatus} onPushSubscribe={pushSubscribe} onPushUnsubscribe={pushUnsubscribe} />
-          <div className="flex items-center gap-1.5 sm:gap-2 bg-slate-100/90 border border-slate-200/80 pl-1 sm:pl-2 pr-1.5 sm:pr-3 py-1 rounded-full ml-0.5 sm:ml-1" title={user?.name}>
-            <div className="w-6 h-6 rounded-full bg-slate-700 text-white flex items-center justify-center font-bold text-xs shadow-sm flex-shrink-0">
-              {user?.name ? user.name.charAt(0).toUpperCase() : <User size={12} />}
-            </div>
-            <span className="text-xs font-bold text-slate-700 hidden sm:inline max-w-[150px] truncate">{user?.name}</span>
-            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-full border hidden sm:inline ${ri.top}`}>{ri.label}</span>
-          </div>
-          <button type="button" aria-label="Đổi mật khẩu" onClick={() => setShowPw(true)} title="Đổi mật khẩu" className="hidden sm:flex p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-xl transition-colors"><KeyRound size={15} /></button>
-          <button type="button" aria-label="Đăng xuất" onClick={handleLogout} className="hidden sm:flex p-2 text-slate-500 hover:text-red-500 hover:bg-red-50 rounded-xl transition-colors ml-0.5" title="Đăng xuất"><LogOut size={16} /></button>
+          <UserQuickMenu user={user} roleLabel={ri.label} roleClass={ri.top} onChangePassword={() => setShowPw(true)} onLogout={handleLogout} />
         </div>
         {isInitializing && (<div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-100 overflow-hidden"><div className="h-full w-1/3 bg-blue-500 animate-pulse" /></div>)}
       </header>

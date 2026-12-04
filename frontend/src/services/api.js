@@ -22,3 +22,4 @@ export * from './api/registrationDeadlines';
 export * from './api/scheduleDrafts';
 export * from './api/employeeSupport';
 export * from './api/appFeedback';
+export * from './api/payrollRules';

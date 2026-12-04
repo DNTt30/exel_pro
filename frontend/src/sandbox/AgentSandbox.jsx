@@ -41,6 +41,12 @@ if (isAgentSandbox && auditPath) {
     useStore.setState(st => ({ shelves: st.shelves.some(x => x.id === saved.id) ? st.shelves.map(x => (x.id === saved.id ? saved : x)) : [...st.shelves, saved] }));
     return saved;
   };
+  fixture.createSelfShelf = async ({ storeId, name, dueDate }) => {
+    const me = useStore.getState().user;
+    const saved = { id: `self-${Date.now()}`, storeId, code: `NV-${Date.now()}`, name: name || 'Kiểm date', assigneeId: me.id, createdBy: me.id, dueDate: dueDate || new Date().toISOString().slice(0, 10), notifyDays: 3 };
+    useStore.setState(st => ({ shelves: [...st.shelves, saved] }));
+    return saved;
+  };
   fixture.updateStore = async (id, updates) => useStore.setState(st => ({ stores: st.stores.map(x => (x.id === id ? { ...x, ...updates } : x)) }));
   // Cửa hàng thật thường 12–20 người: thêm 10 nhân viên mẫu để thử cuộn/bảng dài như thực tế.
   const extraNames = ['Giang', 'Hà', 'Khánh', 'Linh', 'Minh', 'Nam', 'Oanh', 'Phúc', 'Quân', 'Trang'];
@@ -70,7 +76,10 @@ if (isAgentSandbox && auditPath) {
     fixture.user = { ...fixture.user, dept: fixture.user.role === 'admin' ? storeId : fixture.user.dept === 'TEST01' ? storeId : fixture.user.dept };
   }
   // Một yêu cầu Bù công mẫu có ca thực tế NV khai (03/12/2026) để thử màn SM đối chiếu.
-  { const e = fixture.employees[1]; fixture.feedbacks = [{ id: 'fb-sample-1', empId: e.id, empName: e.name, name: e.name, dept: String(e.dept).split(',')[0], empRole: e.role, empType: e.type, date: '2026-10-20', shift: '6-16', hours: 10, issue: 'Quên chấm công (In/Out)', reason: 'Quên chấm công (In/Out)', note: 'Ở lại thêm 2 tiếng kiểm hàng', status: 'pending', imageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAP5FDvcfRYWgAAAAAElFTkSuQmCC' }, ...(fixture.feedbacks || [])]; }
+  { const e = fixture.employees[1]; fixture.feedbacks = [{ id: 'fb-sample-1', empId: e.id, empName: e.name, name: e.name, dept: String(e.dept).split(',')[0], empRole: e.role, empType: e.type, date: '2026-10-20', shift: '6-16', hours: 10, issue: 'Quên chấm công (In/Out)', reason: 'Quên chấm công (In/Out)', note: 'Ở lại thêm 2 tiếng kiểm hàng', status: 'pending', imageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mNk+M9Qz0AEYBxVSF+FAP5FDvcfRYWgAAAAAElFTkSuQmCC' },
+    // Báo sai lương mẫu (kỳ đã chốt) để thử màn SM.
+    { id: 'fb-salary-1', empId: e.id, empName: e.name, name: e.name, dept: String(e.dept).split(',')[0], empRole: e.role, empType: e.type, date: '2026-10-25', shift: 'SAI_LUONG', hours: 8, issue: 'Báo sai lương kỳ 10/2026: Thiếu công / thiếu giờ', reason: 'Báo sai lương kỳ 10/2026: Thiếu công / thiếu giờ', note: '[SAI LƯƠNG kỳ 10/2026] Thiếu công / thiếu giờ. Chênh: 8 giờ. Thiếu ca 14/10', status: 'pending' },
+    ...(fixture.feedbacks || [])]; }
   // Kệ mẫu giao cho NV đầu tiên + SP cũ để thử nhập nhanh bảng date (03/12/2026).
   { const e = fixture.employees[0]; const store = String(e.dept).split(',')[0];
     fixture.shelves = [{ id: 'shelf-sample-1', storeId: store, code: 'KE-MAT-1', name: 'Kệ mát trái', assigneeId: e.id, dueDate: '2026-12-10', notifyDays: 3 }];

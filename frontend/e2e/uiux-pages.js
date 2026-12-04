@@ -7,6 +7,7 @@ export const PAGES = [
   ['/employee/feedback', 'employee', 'NV · Bù công C&B'],
   ['/employee/shelves', 'employee', 'NV · Kệ của tôi'],
   ['/employee/handbook', 'employee', 'NV · Sổ tay'],
+  ['/scan', 'employee', 'NV · Quét mã vạch'],
   ['/employee/profile', 'employee', 'NV · Hồ sơ'],
   ['/employee/change-password', 'employee', 'NV · Đổi mật khẩu'],
   ['/admin/dashboard', 'manager', 'QL · Dashboard'],

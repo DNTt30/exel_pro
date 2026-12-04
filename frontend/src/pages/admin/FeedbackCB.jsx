@@ -16,6 +16,7 @@ import { useShallow } from 'zustand/react/shallow';
 const isCycleOrOvertimeFeedback = (fb) => {
   if (!fb) return false;
   if (fb.shift === 'XAC_NHAN_CONG') return true;
+  if (fb.shift === 'SAI_LUONG') return true; // Báo sai lương sau chốt công: không sửa lịch/bảng công đã khóa
   if (/^\d{4}-\d{2}$/.test(String(fb.date || '').trim())) return true;
   if (fb.isPTOvertime) return true;
   if (String(fb.note || '').startsWith('[VƯỢT 91H PT]')) return true;
@@ -35,7 +36,8 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, s
 
   const [targetDay, setTargetDay] = useState(dateDetails.dayKey);
   // Ca thực tế NV khai khi tạo yêu cầu (03/12/2026): điền sẵn để SM chỉ đối chiếu và duyệt.
-  const reportedShift = fb.shift && fb.shift !== 'XAC_NHAN_CONG' ? fb.shift : '';
+  const isSalaryReport = fb.shift === 'SAI_LUONG';
+  const reportedShift = fb.shift && !['XAC_NHAN_CONG', 'SAI_LUONG'].includes(fb.shift) ? fb.shift : '';
   const [newShift, setNewShift] = useState(reportedShift || '6-14');
   const shiftOptions = useMemo(() => [...new Set([...(reportedShift ? [reportedShift] : []), ...Object.keys(SHIFTS)])], [reportedShift]);
   const scheduledCell = normalizeShift(dateDetails.weekMonday ? schedule?.[dateDetails.weekMonday]?.[fb.empId]?.[dateDetails.dayKey] : '');
@@ -85,7 +87,11 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, s
 
       {/* Ngày bị lỗi hoặc Chu kỳ đối chiếu */}
       <td className="text-center p-2 whitespace-nowrap">
-        {isCycleConfirm ? (
+        {isSalaryReport ? (
+          <span className="inline-flex items-center gap-1 bg-purple-50 border border-purple-200 text-purple-800 px-2 py-1 rounded-md text-xs font-bold">
+            Kỳ lương {String(fb.date || '').slice(5, 7)}/{String(fb.date || '').slice(0, 4)}
+          </span>
+        ) : isCycleConfirm ? (
           <span className="inline-flex items-center gap-1 bg-indigo-50 border border-indigo-200 text-indigo-800 px-2 py-1 rounded-md text-xs font-bold">
             Chu kỳ {fb.date}
           </span>
@@ -99,7 +105,11 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, s
 
       {/* Vấn đề / Lý do */}
       <td className="text-xs p-2">
-        {(fb.isPTOvertime || (fb.issue && fb.issue.includes('91h')) || String(fb.note || '').startsWith('[VƯỢT 91H PT]')) ? (
+        {isSalaryReport ? (
+          <span className="inline-flex items-center gap-1 text-purple-800 bg-purple-100 px-2 py-0.5 rounded-full text-[11px] font-black" data-testid={`fb-salary-${fb.id}`}>
+            💰 {fb.issue || fb.reason || 'Báo sai lương'}{fb.hours ? ` · chênh ${fb.hours}h` : ''}
+          </span>
+        ) : (fb.isPTOvertime || (fb.issue && fb.issue.includes('91h')) || String(fb.note || '').startsWith('[VƯỢT 91H PT]')) ? (
           <span className="inline-flex items-center gap-1 text-red-700 bg-red-100 px-2 py-0.5 rounded-full text-[11px] font-black">
             <span>⚠️</span> {fb.issue || 'Giải trình vượt 91h PT'}
           </span>
@@ -143,7 +153,7 @@ const FeedbackRow = ({ fb, idx, resolveFeedback, employees, currentWeek, user, s
           <div className="flex gap-1.5 items-center bg-white p-1.5 rounded-lg border border-slate-200 shadow-2xs">
             {nonShiftRequest ? (
               <span className="text-[11px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-2 py-1 rounded whitespace-nowrap">
-                Chỉ duyệt xác nhận (không ghi đè ca)
+                {isSalaryReport ? 'Xác nhận đúng → chuyển C&B điều chỉnh (không sửa công đã chốt)' : 'Chỉ duyệt xác nhận (không ghi đè ca)'}
               </span>
             ) : (
               <>

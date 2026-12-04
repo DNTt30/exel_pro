@@ -10,7 +10,6 @@ test('NV nhập nhanh bằng 6 số cuối của mã và dán danh sách', async
   const qty = page.getByLabel('Số lượng nhập nhanh');
 
   await page.getByLabel('Hạn sử dụng nhập nhanh').fill('1512');
-  await expect(bar).toContainText('→ 15/12/');
 
   // Mã đã có (sữa chua …123456, hạn 20/12): hạn 15/12 khác → dòng mới ngay dưới, SL riêng.
   await code.fill('123456');
@@ -19,6 +18,7 @@ test('NV nhập nhanh bằng 6 số cuối của mã và dán danh sách', async
   await expect(qty).toBeFocused();
   await qty.fill('6'); await qty.press('Enter');
   await expect(page.getByTestId('quick-add-last')).toContainText('Mã này giờ có 2 hạn');
+  await expect(page.getByTestId('quick-add-last')).toContainText('HSD 15/12/');
   await expect(code).toBeFocused();
 
   // Mã mới, không gõ tên → "SP 654321"

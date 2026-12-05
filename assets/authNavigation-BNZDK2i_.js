@@ -1,0 +1,1 @@
+import{Qn as e}from"./api-D100rZz4.js";function t(e){return!e?.mustChangePassword&&!e?.mustSetupPassword?null:e.id===`admin`?`/admin/security/change-password`:`/employee/change-password`}function n(n){return t(n)||(e(n)?`/admin/dashboard`:`/employee/home`)}export{n,t};

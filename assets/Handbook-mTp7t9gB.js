@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CIHwb6Jn.js";import{u as t}from"./chunk-62JRHF6Z-eDSdNAxD.js";import{t as n}from"./KnowledgeLibrary-BfUd8-Cl.js";var r=e();function i(){let[e]=t();return(0,r.jsx)(`div`,{className:`w-full min-w-0 p-3 pb-24 sm:p-5`,children:(0,r.jsx)(n,{initialCategory:e.get(`category`)||`all`})})}export{i as default};

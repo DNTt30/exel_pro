@@ -1,0 +1,1 @@
+import{O as e}from"./api-D100rZz4.js";import{t}from"./useStore-BF8-HHt8.js";function n(n){return t(t=>e(t.employees.find(e=>e.id===n?.id)||n,t.workspaceRoles))}export{n as t};

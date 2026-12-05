@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CIHwb6Jn.js";import{z as t}from"./api-D100rZz4.js";import{t as n}from"./KnowledgeLibrary-BfUd8-Cl.js";var r=e(),i=t,a=Object.fromEntries(i.map(e=>[e.value,e]));function o(){return(0,r.jsx)(`div`,{className:`w-full min-w-0 p-3 sm:p-5`,children:(0,r.jsx)(n,{manage:!0})})}export{a as CATEGORY_MAP,i as CATEGORY_OPTIONS,o as default};

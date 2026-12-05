@@ -1,0 +1,1 @@
+var e=(e,t)=>!t||t===`ALL`||String(e||``).split(`,`).some(e=>e.trim()===t);function t(e,t){let n=new Map;return e.forEach(e=>{n.has(e.emp_id)||n.set(e.emp_id,e)}),t.filter(e=>e.isActive!==!1&&e.is_active!==!1).map(e=>({...e,confirmation:n.get(e.id)?.status===`confirmed`?`confirmed`:n.has(e.id)?`disputed`:`missing`}))}export{t as n,e as t};

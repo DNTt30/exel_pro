@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CIHwb6Jn.js";import{t}from"./Modal-CKl1StMj.js";import{t as n}from"./KnowledgeLibrary-BfUd8-Cl.js";var r=e();function i({isOpen:e,onClose:i}){return(0,r.jsx)(t,{title:`Công thức pha chế / chế biến`,isOpen:e,onClose:i,maxWidth:`max-w-3xl`,children:e&&(0,r.jsx)(n,{recipesOnly:!0})})}export{i as t};
